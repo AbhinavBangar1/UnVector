@@ -1,0 +1,70 @@
+import crypto from "node:crypto";
+import cors from "cors";
+import express, { type NextFunction, type Request, type Response } from "express";
+import helmet from "helmet";
+import { ZodError } from "zod";
+import { env } from "./config/env.js";
+import { logger, redactPiiText } from "./lib/logger.js";
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()),
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: "1mb" }));
+
+  // Attach request correlation ID and emit zero-PII access telemetry
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const requestId = req.header("x-request-id") ?? crypto.randomUUID();
+    res.setHeader("x-request-id", requestId);
+    const start = Date.now();
+    res.on("finish", () => {
+      logger.info({
+        requestId,
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        latencyMs: Date.now() - start,
+      });
+    });
+    next();
+  });
+
+  app.get("/health", (_req: Request, res: Response) => {
+    res.json({
+      status: "ok",
+      service: "unvector-api",
+      pepperVersion: env.UNVECTOR_PEPPER_VERSION,
+      reasoningMode: env.REASONING_MODE,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (err instanceof ZodError) {
+      res.status(400).json({
+        error: "VALIDATION_ERROR",
+        issues: err.issues.map((i) => ({
+          path: i.path.join("."),
+          message: i.message,
+        })),
+      });
+      return;
+    }
+
+    const message =
+      err instanceof Error ? redactPiiText(err.message) : "Internal server error";
+    logger.error({ err: message }, "Unhandled API error");
+    res.status(500).json({
+      error: "INTERNAL_ERROR",
+      message,
+    });
+  });
+
+  return app;
+}
