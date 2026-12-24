@@ -70,8 +70,17 @@ export const IntegrationInputSchema = z.object({
 });
 export type IntegrationInput = z.infer<typeof IntegrationInputSchema>;
 
+export const IdentifierTypeSchema = z.enum([
+  "EMAIL",
+  "USER_ID",
+  "PHONE",
+  "EXTERNAL_ID",
+]);
+export type IdentifierType = z.infer<typeof IdentifierTypeSchema>;
+
 export const DsarRequestSchema = z.object({
-  subjectIdentifier: z.string().min(3).max(320),
+  subjectIdentifier: z.string().min(2).max(320),
+  identifierType: IdentifierTypeSchema.optional(),
   jurisdiction: z.enum(["GDPR_ART_17", "CCPA_DELETE"]).default("GDPR_ART_17"),
   chaosProfile: ChaosProfileSchema.default("NONE"),
   workspaceId: z.string().uuid().optional(),
