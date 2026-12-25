@@ -5,6 +5,7 @@ import helmet from "helmet";
 import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { logger, redactPiiText } from "./lib/logger.js";
+import { integrationsRouter } from "./routes/integrations.js";
 
 export function createApp() {
   const app = express();
@@ -44,6 +45,8 @@ export function createApp() {
       timestamp: new Date().toISOString(),
     });
   });
+
+  app.use("/api/integrations", integrationsRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {
