@@ -6,6 +6,7 @@ import { verifyTraceChain } from "../crypto/hash-chain.js";
 import type { LedgerStore } from "../engine/ledger-store.js";
 import type { ErasureOrchestrator } from "../engine/orchestrator.js";
 import { DEFAULT_WORKSPACE_ID } from "../integrations/registry.js";
+import { renderCertificatePdf } from "../pdf/certificate.js";
 
 const ApproveSchema = z.object({
   approverIdentifier: z.string().min(3).max(320),
@@ -137,6 +138,72 @@ export function createJobsRouter(
           signatureValid,
           reason: chain.reason ?? null,
         });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/:id/receipt",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = z.string().uuid().parse(req.params.id);
+        const snapshot = await ledger.getJobSnapshot(id);
+        if (!snapshot) {
+          res.status(404).json({ error: "JOB_NOT_FOUND" });
+          return;
+        }
+        if (snapshot.job.state !== "CERTIFIED" || !snapshot.receipt) {
+          res.status(409).json({
+            error: "RECEIPT_NOT_READY",
+            state: snapshot.job.state,
+            message: "Resolve approvals or failed verifications before exporting receipt",
+          });
+          return;
+        }
+
+        const chain = verifyTraceChain(snapshot.traces);
+        const signatureValid = verifySignedReceipt(snapshot.receipt);
+
+        res.json({
+          receipt: snapshot.receipt,
+          chainValid: chain.valid,
+          signatureValid,
+          traces: snapshot.traces,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.get(
+    "/:id/certificate.pdf",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = z.string().uuid().parse(req.params.id);
+        const snapshot = await ledger.getJobSnapshot(id);
+        if (!snapshot) {
+          res.status(404).json({ error: "JOB_NOT_FOUND" });
+          return;
+        }
+        if (snapshot.job.state !== "CERTIFIED" || !snapshot.receipt) {
+          res.status(409).json({
+            error: "RECEIPT_NOT_READY",
+            state: snapshot.job.state,
+            message: "Certificate PDF is only issued once job reaches CERTIFIED",
+          });
+          return;
+        }
+
+        const pdfBuffer = await renderCertificatePdf(snapshot);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="unvector-certificate-${id}.pdf"`
+        );
+        res.send(pdfBuffer);
       } catch (err) {
         next(err);
       }
