@@ -7,6 +7,7 @@ import { env } from "./config/env.js";
 import { PostgresLedgerStore, type LedgerStore } from "./engine/ledger-store.js";
 import { ErasureOrchestrator } from "./engine/orchestrator.js";
 import { logger, redactPiiText } from "./lib/logger.js";
+import { benchmarksRouter } from "./routes/benchmarks.js";
 import { integrationsRouter } from "./routes/integrations.js";
 import { createJobsRouter } from "./routes/jobs.js";
 import { createWebhooksRouter } from "./routes/webhooks.js";
@@ -61,6 +62,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api/integrations", integrationsRouter);
   app.use("/api/jobs", createJobsRouter(orchestrator, ledger));
   app.use("/api/webhooks", createWebhooksRouter(ledger));
+  app.use("/api/benchmarks", benchmarksRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {

@@ -116,7 +116,10 @@ export async function runExecutorSwarmAgent(params: {
       runnable.map(async (node) => {
         const start = Date.now();
 
-        if (node.policyAction === "HOLD_BLOCKED" && !node.approvedByHash) {
+        if (
+          node.status === "HELD" ||
+          (node.policyAction === "HOLD_BLOCKED" && !node.approvedByHash)
+        ) {
           node.status = "HELD";
           node.latencyMs = Date.now() - start;
           return {
@@ -210,11 +213,13 @@ export async function runExecutorSwarmAgent(params: {
 
           const mut = idemResult.result!;
           node.status =
-            mut.actionApplied === "ANONYMIZE_RETAIN" ||
-            mut.actionApplied === "REDACTED" ||
-            mut.actionApplied === "TOMBSTONED"
-              ? "RETAINED"
-              : "MUTATED";
+            mut.actionApplied === "HOLD_BLOCKED"
+              ? "HELD"
+              : mut.actionApplied === "ANONYMIZE_RETAIN" ||
+                  mut.actionApplied === "REDACTED" ||
+                  mut.actionApplied === "TOMBSTONED"
+                ? "RETAINED"
+                : "MUTATED";
 
           if (mut.asyncPollToken) {
             asyncPollTokens[node.id] = mut.asyncPollToken;
