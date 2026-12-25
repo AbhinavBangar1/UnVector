@@ -5,30 +5,34 @@ import {
 } from "../crypto/credential-cipher.js";
 import {
   deriveSubjectHash,
-  detectIdentifierType,
   sha256Hex,
   verifySubjectHash,
 } from "../crypto/subject-hasher.js";
 
 describe("Subject HMAC hasher", () => {
-  it("normalizes emails, phones, and user IDs into versioned HMAC hashes", () => {
-    const emailA = deriveSubjectHash("  Aria.Vance@Acme.io ");
-    const emailB = deriveSubjectHash("aria.vance@acme.io");
+  it("normalizes explicit identifier types into versioned HMAC hashes", () => {
+    const emailA = deriveSubjectHash("  Aria.Vance@Acme.io ", "EMAIL");
+    const emailB = deriveSubjectHash("aria.vance@acme.io", "EMAIL");
     expect(emailA.identifierType).toBe("EMAIL");
     expect(emailA.subjectHash).toBe(emailB.subjectHash);
     expect(emailA.subjectHash.startsWith("v1:")).toBe(true);
     expect(emailA.subjectHash).not.toContain("aria.vance");
 
-    const phoneA = deriveSubjectHash("+91 98765-73142");
-    const phoneB = deriveSubjectHash("+919876573142");
-    expect(phoneA.identifierType).toBe("PHONE");
+    const phoneA = deriveSubjectHash("+91 98765-73142", "PHONE");
+    const phoneB = deriveSubjectHash("+919876573142", "PHONE");
     expect(phoneA.subjectHash).toBe(phoneB.subjectHash);
 
-    expect(detectIdentifierType("user_485")).toBe("USER_ID");
-    expect(verifySubjectHash("ARIA.VANCE@ACME.IO", emailA.subjectHash)).toBe(
-      true
-    );
-    expect(verifySubjectHash("other@acme.io", emailA.subjectHash)).toBe(false);
+    // Same numeric string under different explicit types must produce distinct hashes
+    const numericExt = deriveSubjectHash("90418277", "EXTERNAL_ID");
+    const numericPhone = deriveSubjectHash("90418277", "PHONE");
+    expect(numericExt.subjectHash).not.toBe(numericPhone.subjectHash);
+
+    expect(
+      verifySubjectHash("ARIA.VANCE@ACME.IO", "EMAIL", emailA.subjectHash)
+    ).toBe(true);
+    expect(
+      verifySubjectHash("other@acme.io", "EMAIL", emailA.subjectHash)
+    ).toBe(false);
   });
 
   it("produces canonical order-independent SHA-256 hashes for trace payloads", () => {
@@ -54,12 +58,10 @@ describe("AES-256-GCM credential cipher", () => {
     expect(decryptCredentials(enc1)).toEqual(creds);
     expect(decryptCredentials(enc2)).toEqual(creds);
 
-    // Tamper ciphertext segment
     const parts = enc1.split(":");
     parts[3] = parts[3].slice(0, -2) + "AA";
     expect(() => decryptCredentials(parts.join(":"))).toThrow();
 
-    // Wrong master secret
     expect(() =>
       decryptCredentials(enc1, "different-secret-key-0000000000")
     ).toThrow();

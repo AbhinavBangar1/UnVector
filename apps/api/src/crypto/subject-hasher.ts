@@ -2,52 +2,34 @@ import crypto from "node:crypto";
 import type { IdentifierType } from "@unvector/shared";
 import { env } from "../config/env.js";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\+?[0-9\s().-]{7,20}$/;
-const USER_ID_REGEX = /^(usr_|user_|u_)?[a-zA-Z0-9_-]{3,64}$/;
-
-export function detectIdentifierType(rawInput: string): IdentifierType {
-  const trimmed = rawInput.trim();
-  if (EMAIL_REGEX.test(trimmed)) return "EMAIL";
-  if (PHONE_REGEX.test(trimmed) && trimmed.replace(/\D/g, "").length >= 7) {
-    return "PHONE";
-  }
-  if (USER_ID_REGEX.test(trimmed)) return "USER_ID";
-  return "EXTERNAL_ID";
-}
-
 export function normalizeIdentifier(
   rawInput: string,
-  explicitType?: IdentifierType
-): { normalized: string; identifierType: IdentifierType } {
+  identifierType: IdentifierType
+): string {
   const trimmed = rawInput.trim();
-  const identifierType = explicitType ?? detectIdentifierType(trimmed);
 
   switch (identifierType) {
     case "EMAIL":
-      return { normalized: trimmed.toLowerCase(), identifierType };
+      return trimmed.toLowerCase();
     case "PHONE": {
       const hasPlus = trimmed.startsWith("+");
       const digits = trimmed.replace(/\D/g, "");
-      return {
-        normalized: `${hasPlus ? "+" : ""}${digits}`,
-        identifierType,
-      };
+      return `${hasPlus ? "+" : ""}${digits}`;
     }
     case "USER_ID":
     case "EXTERNAL_ID":
-      return { normalized: trimmed, identifierType };
+      return trimmed;
   }
 }
 
 /**
  * Derives a versioned HMAC-SHA256 correlation key (`v1:<hex>`).
- * Raw PII is normalized in memory and never returned or persisted.
+ * Requires an explicit `identifierType` chosen by the caller (no heuristic guessing).
  */
 export function deriveSubjectHash(
   rawInput: string,
+  identifierType: IdentifierType,
   options?: {
-    identifierType?: IdentifierType;
     pepper?: string;
     pepperVersion?: string;
   }
@@ -58,10 +40,7 @@ export function deriveSubjectHash(
 } {
   const pepper = options?.pepper ?? env.UNVECTOR_SUBJECT_PEPPER;
   const pepperVersion = options?.pepperVersion ?? env.UNVECTOR_PEPPER_VERSION;
-  const { normalized, identifierType } = normalizeIdentifier(
-    rawInput,
-    options?.identifierType
-  );
+  const normalized = normalizeIdentifier(rawInput, identifierType);
 
   const digest = crypto
     .createHmac("sha256", pepper)
@@ -81,14 +60,14 @@ export function deriveSubjectHash(
  */
 export function verifySubjectHash(
   rawInput: string,
+  identifierType: IdentifierType,
   expectedSubjectHash: string,
   options?: {
-    identifierType?: IdentifierType;
     pepper?: string;
     pepperVersion?: string;
   }
 ): boolean {
-  const { subjectHash } = deriveSubjectHash(rawInput, options);
+  const { subjectHash } = deriveSubjectHash(rawInput, identifierType, options);
   const actualBuf = Buffer.from(subjectHash, "utf8");
   const expectedBuf = Buffer.from(expectedSubjectHash, "utf8");
   if (actualBuf.length !== expectedBuf.length) return false;
