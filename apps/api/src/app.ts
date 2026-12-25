@@ -4,11 +4,23 @@ import express, { type NextFunction, type Request, type Response } from "express
 import helmet from "helmet";
 import { ZodError } from "zod";
 import { env } from "./config/env.js";
+import { PostgresLedgerStore, type LedgerStore } from "./engine/ledger-store.js";
+import { ErasureOrchestrator } from "./engine/orchestrator.js";
 import { logger, redactPiiText } from "./lib/logger.js";
 import { integrationsRouter } from "./routes/integrations.js";
+import { createJobsRouter } from "./routes/jobs.js";
+import { createWebhooksRouter } from "./routes/webhooks.js";
 
-export function createApp() {
+export interface AppDependencies {
+  ledger?: LedgerStore;
+  orchestrator?: ErasureOrchestrator;
+}
+
+export function createApp(deps: AppDependencies = {}) {
   const app = express();
+  const ledger = deps.ledger ?? new PostgresLedgerStore();
+  const orchestrator =
+    deps.orchestrator ?? new ErasureOrchestrator({ ledger });
 
   app.use(helmet());
   app.use(
@@ -47,6 +59,8 @@ export function createApp() {
   });
 
   app.use("/api/integrations", integrationsRouter);
+  app.use("/api/jobs", createJobsRouter(orchestrator, ledger));
+  app.use("/api/webhooks", createWebhooksRouter(ledger));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {
