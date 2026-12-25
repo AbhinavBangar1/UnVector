@@ -16,6 +16,9 @@ export const ConnectorTypeSchema = z.enum([
   "UPSTASH_VECTOR",
   "HUBSPOT_CRM",
   "R2_LOGS",
+  "STRIPE",
+  "POSTHOG",
+  "AWS_S3",
   "CUSTOM_WEBHOOK",
 ]);
 export type ConnectorType = z.infer<typeof ConnectorTypeSchema>;
@@ -44,6 +47,7 @@ export const ChaosProfileSchema = z.enum([
   "CRM_429_AND_503_RECOVERY",
   "STALE_VECTOR_RESIDUAL",
   "TAX_RETENTION_AND_LEGAL_HOLD",
+  "POSTHOG_ASYNC_POLLING",
 ]);
 export type ChaosProfile = z.infer<typeof ChaosProfileSchema>;
 
