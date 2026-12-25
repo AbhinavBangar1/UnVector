@@ -17,23 +17,40 @@ export interface PolicyRuleRecord {
   conditionText: string;
   requiredAction: "DELETE" | "REDACT" | "ANONYMIZE" | "RETAIN";
   requiresApproval: boolean;
+  legalBasis: string;
+  isActive: boolean;
 }
 
 export const DEFAULT_POLICY_RULES: PolicyRuleRecord[] = [
-  { ruleId: "rule_01", dataCategory: "USER_PROFILE", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false },
-  { ruleId: "rule_02", dataCategory: "SECONDARY_IDENTIFIER", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false },
-  { ruleId: "rule_03", dataCategory: "SEARCH_INDEX_ENTRY", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false },
-  { ruleId: "rule_05", dataCategory: "SUPPORT_MESSAGE", conditionText: "Shared conversation context", requiredAction: "REDACT", requiresApproval: false },
-  { ruleId: "rule_06", dataCategory: "SUPPORT_ATTACHMENT", conditionText: "Subject-only attachment", requiredAction: "DELETE", requiresApproval: false },
-  { ruleId: "rule_07", dataCategory: "ANALYTICS_PROFILE", conditionText: "User analytics profile", requiredAction: "ANONYMIZE", requiresApproval: false },
-  { ruleId: "rule_10", dataCategory: "MARKETING_PROFILE", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false },
-  { ruleId: "rule_11", dataCategory: "EMAIL_DELIVERY_LOG", conditionText: "Log contains email", requiredAction: "REDACT", requiresApproval: false },
-  { ruleId: "rule_12", dataCategory: "SECURITY_AUDIT_LOG", conditionText: "Within statutory 7-yr retention", requiredAction: "RETAIN", requiresApproval: true },
-  { ruleId: "rule_13", dataCategory: "LEGAL_HOLD_RECORD", conditionText: "Active legal hold or dispute", requiredAction: "RETAIN", requiresApproval: true },
-  { ruleId: "rule_15", dataCategory: "ACCOUNT_TOMBSTONE", conditionText: "Preserve stable user_id reference", requiredAction: "REDACT", requiresApproval: false },
+  { ruleId: "rule_01", dataCategory: "USER_PROFILE", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_02", dataCategory: "SECONDARY_IDENTIFIER", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_03", dataCategory: "SEARCH_INDEX_ENTRY", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_04", dataCategory: "CACHE_ENTRY", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_05", dataCategory: "SUPPORT_MESSAGE", conditionText: "Shared conversation context", requiredAction: "REDACT", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_06", dataCategory: "SUPPORT_ATTACHMENT", conditionText: "Subject-only attachment", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_07", dataCategory: "ANALYTICS_PROFILE", conditionText: "Record attributable to user", requiredAction: "ANONYMIZE", requiresApproval: false, legalBasis: "CCPA Sec. 1798.105 / GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_08", dataCategory: "PRODUCT_TELEMETRY", conditionText: "Record attributable to user", requiredAction: "ANONYMIZE", requiresApproval: false, legalBasis: "CCPA Sec. 1798.105 / GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_09", dataCategory: "USER_EXPORT", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_10", dataCategory: "MARKETING_PROFILE", conditionText: "Always", requiredAction: "DELETE", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_11", dataCategory: "EMAIL_DELIVERY_LOG", conditionText: "Log contains email", requiredAction: "REDACT", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
+  { ruleId: "rule_12", dataCategory: "SECURITY_AUDIT_LOG", conditionText: "Within statutory 7-yr retention", requiredAction: "RETAIN", requiresApproval: true, legalBasis: "GDPR Art. 17(3)(b) Statutory Tax", isActive: true },
+  { ruleId: "rule_13", dataCategory: "LEGAL_HOLD_RECORD", conditionText: "Active legal hold or open dispute", requiredAction: "RETAIN", requiresApproval: true, legalBasis: "GDPR Art. 17(3)(e) Legal Claim", isActive: true },
+  { ruleId: "rule_14", dataCategory: "BACKUP_ARCHIVE", conditionText: "Restore access blocked via webhook/restore guard", requiredAction: "RETAIN", requiresApproval: false, legalBasis: "GDPR Art. 17(2) Anti-Reingestion", isActive: true },
+  { ruleId: "rule_15", dataCategory: "ACCOUNT_TOMBSTONE", conditionText: "Preserve stable user_id reference", requiredAction: "REDACT", requiresApproval: false, legalBasis: "GDPR Art. 17(1)", isActive: true },
 ];
 
-export async function loadWorkspacePolicyRules(
+const memoryPolicyRulesByWorkspace = new Map<string, PolicyRuleRecord[]>();
+
+function getMemoryRules(workspaceId: string): PolicyRuleRecord[] {
+  let list = memoryPolicyRulesByWorkspace.get(workspaceId);
+  if (!list) {
+    list = DEFAULT_POLICY_RULES.map((r) => ({ ...r }));
+    memoryPolicyRulesByWorkspace.set(workspaceId, list);
+  }
+  return list;
+}
+
+export async function listWorkspacePolicyRules(
   workspaceId: string = DEFAULT_WORKSPACE_ID
 ): Promise<PolicyRuleRecord[]> {
   try {
@@ -43,22 +60,135 @@ export async function loadWorkspacePolicyRules(
       condition_text: string;
       required_action: "DELETE" | "REDACT" | "ANONYMIZE" | "RETAIN";
       requires_approval: boolean;
+      legal_basis?: string;
+      is_active?: boolean;
     }>(
-      `SELECT rule_id, data_category, condition_text, required_action, requires_approval
-       FROM policy_rules WHERE workspace_id = $1`,
+      `SELECT rule_id, data_category, condition_text, required_action, requires_approval,
+              COALESCE(legal_basis, 'GDPR Art. 17(1)') AS legal_basis,
+              COALESCE(is_active, TRUE) AS is_active
+       FROM policy_rules WHERE workspace_id = $1 ORDER BY rule_id ASC`,
       [workspaceId]
     );
-    if (rows.length === 0) return DEFAULT_POLICY_RULES;
+    if (rows.length === 0) return getMemoryRules(workspaceId);
     return rows.map((r) => ({
       ruleId: r.rule_id,
       dataCategory: r.data_category,
       conditionText: r.condition_text,
       requiredAction: r.required_action,
       requiresApproval: r.requires_approval,
+      legalBasis: r.legal_basis ?? "GDPR Art. 17(1)",
+      isActive: r.is_active ?? true,
     }));
   } catch {
-    return DEFAULT_POLICY_RULES;
+    return getMemoryRules(workspaceId);
   }
+}
+
+export async function loadWorkspacePolicyRules(
+  workspaceId: string = DEFAULT_WORKSPACE_ID
+): Promise<PolicyRuleRecord[]> {
+  const all = await listWorkspacePolicyRules(workspaceId);
+  return all.filter((r) => r.isActive);
+}
+
+export async function createWorkspacePolicyRule(
+  input: Omit<PolicyRuleRecord, "ruleId"> & { ruleId?: string },
+  workspaceId: string = DEFAULT_WORKSPACE_ID
+): Promise<PolicyRuleRecord> {
+  const existing = await listWorkspacePolicyRules(workspaceId);
+  const ruleId =
+    input.ruleId ?? `rule_${String(existing.length + 1).padStart(2, "0")}`;
+  const record: PolicyRuleRecord = {
+    ruleId,
+    dataCategory: input.dataCategory,
+    conditionText: input.conditionText,
+    requiredAction: input.requiredAction,
+    requiresApproval: input.requiresApproval,
+    legalBasis: input.legalBasis,
+    isActive: input.isActive,
+  };
+
+  try {
+    await getPool().query(
+      `INSERT INTO policy_rules (rule_id, workspace_id, data_category, condition_text, required_action, requires_approval, legal_basis, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        record.ruleId,
+        workspaceId,
+        record.dataCategory,
+        record.conditionText,
+        record.requiredAction,
+        record.requiresApproval,
+        record.legalBasis,
+        record.isActive,
+      ]
+    );
+  } catch {
+    const list = getMemoryRules(workspaceId);
+    if (list.some((r) => r.ruleId === record.ruleId)) {
+      throw new Error(`Rule ${record.ruleId} already exists`);
+    }
+    list.push(record);
+  }
+  return record;
+}
+
+export async function updateWorkspacePolicyRule(
+  ruleId: string,
+  patch: Partial<Omit<PolicyRuleRecord, "ruleId">>,
+  workspaceId: string = DEFAULT_WORKSPACE_ID
+): Promise<PolicyRuleRecord | null> {
+  try {
+    const { rows } = await getPool().query<{
+      rule_id: string;
+      data_category: string;
+      condition_text: string;
+      required_action: "DELETE" | "REDACT" | "ANONYMIZE" | "RETAIN";
+      requires_approval: boolean;
+      legal_basis: string;
+      is_active: boolean;
+    }>(
+      `UPDATE policy_rules
+       SET data_category = COALESCE($3, data_category),
+           condition_text = COALESCE($4, condition_text),
+           required_action = COALESCE($5, required_action),
+           requires_approval = COALESCE($6, requires_approval),
+           legal_basis = COALESCE($7, legal_basis),
+           is_active = COALESCE($8, is_active)
+       WHERE workspace_id = $1 AND rule_id = $2
+       RETURNING rule_id, data_category, condition_text, required_action, requires_approval, legal_basis, is_active`,
+      [
+        workspaceId,
+        ruleId,
+        patch.dataCategory ?? null,
+        patch.conditionText ?? null,
+        patch.requiredAction ?? null,
+        patch.requiresApproval ?? null,
+        patch.legalBasis ?? null,
+        patch.isActive ?? null,
+      ]
+    );
+    if (rows[0]) {
+      const r = rows[0];
+      return {
+        ruleId: r.rule_id,
+        dataCategory: r.data_category,
+        conditionText: r.condition_text,
+        requiredAction: r.required_action,
+        requiresApproval: r.requires_approval,
+        legalBasis: r.legal_basis,
+        isActive: r.is_active,
+      };
+    }
+  } catch {
+    // Fall back cleanly to memory store when database isn't connected
+  }
+
+  const list = getMemoryRules(workspaceId);
+  const idx = list.findIndex((r) => r.ruleId === ruleId);
+  if (idx === -1) return null;
+  list[idx] = { ...list[idx], ...patch };
+  return list[idx];
 }
 
 export interface PolicyGateOutput {

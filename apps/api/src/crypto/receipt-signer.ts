@@ -7,12 +7,36 @@ interface KeyPair {
   privateKeyPem: string;
   publicKeyPem: string;
   keyId: string;
+  version: string;
+  createdAt: string;
+}
+
+export interface PublicSigningKeyInfo {
+  keyId: string;
+  version: string;
+  algorithm: "Ed25519";
+  publicKeyPem: string;
+  fingerprintSha256: string;
+  certsSigned: number;
+  status: "ACTIVE" | "RETIRED";
+  createdAt: string;
 }
 
 let cachedKeyPair: KeyPair | null = null;
+let keyVersionCounter = 1;
+const retiredKeys: PublicSigningKeyInfo[] = [];
+const signedCountByKeyId = new Map<string, number>();
 
 function normalizePem(raw: string): string {
   return raw.replace(/\\n/g, "\n").trim();
+}
+
+export function getPublicKeyFingerprint(publicKeyPem: string): string {
+  const digest = crypto
+    .createHash("sha256")
+    .update(normalizePem(publicKeyPem), "utf8")
+    .digest("hex");
+  return `sha256:${digest}`;
 }
 
 export function getSigningKeyPair(): KeyPair {
@@ -23,6 +47,8 @@ export function getSigningKeyPair(): KeyPair {
       privateKeyPem: normalizePem(env.UNVECTOR_ED25519_PRIVATE_KEY_PEM),
       publicKeyPem: normalizePem(env.UNVECTOR_ED25519_PUBLIC_KEY_PEM),
       keyId: env.UNVECTOR_SIGNING_KEY_ID,
+      version: `v${keyVersionCounter}`,
+      createdAt: new Date().toISOString(),
     };
     return cachedKeyPair;
   }
@@ -41,8 +67,75 @@ export function getSigningKeyPair(): KeyPair {
     privateKeyPem: privateKey,
     publicKeyPem: publicKey,
     keyId: env.UNVECTOR_SIGNING_KEY_ID,
+    version: `v${keyVersionCounter}`,
+    createdAt: new Date().toISOString(),
   };
   return cachedKeyPair;
+}
+
+function toPublicKeyInfo(
+  pair: KeyPair,
+  status: "ACTIVE" | "RETIRED"
+): PublicSigningKeyInfo {
+  return {
+    keyId: pair.keyId,
+    version: pair.version,
+    algorithm: "Ed25519",
+    publicKeyPem: pair.publicKeyPem,
+    fingerprintSha256: getPublicKeyFingerprint(pair.publicKeyPem),
+    certsSigned: signedCountByKeyId.get(pair.keyId) ?? 0,
+    status,
+    createdAt: pair.createdAt,
+  };
+}
+
+export function getSigningKeyStatus(): {
+  active: PublicSigningKeyInfo;
+  pepper: {
+    algorithm: "HMAC-SHA256";
+    version: string;
+    mode: "server-side-enclave";
+    status: "ACTIVE";
+  };
+  history: PublicSigningKeyInfo[];
+} {
+  const active = toPublicKeyInfo(getSigningKeyPair(), "ACTIVE");
+  return {
+    active,
+    pepper: {
+      algorithm: "HMAC-SHA256",
+      version: env.UNVECTOR_PEPPER_VERSION,
+      mode: "server-side-enclave",
+      status: "ACTIVE",
+    },
+    history: [active, ...retiredKeys],
+  };
+}
+
+export function rotateSigningKeyPair(): ReturnType<typeof getSigningKeyStatus> {
+  const previous = getSigningKeyPair();
+  retiredKeys.unshift(toPublicKeyInfo(previous, "RETIRED"));
+
+  keyVersionCounter += 1;
+  const nextVersion = `v${keyVersionCounter}`;
+  const baseId = env.UNVECTOR_SIGNING_KEY_ID.replace(/-v\d+$/, "");
+  const nextKeyId = `${baseId}-${nextVersion}`;
+
+  const { privateKey, publicKey } = crypto.generateKeyPairSync("ed25519", {
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+
+  cachedKeyPair = {
+    privateKeyPem: privateKey,
+    publicKeyPem: publicKey,
+    keyId: nextKeyId,
+    version: nextVersion,
+    createdAt: new Date().toISOString(),
+  };
+
+  logger.info({ keyId: nextKeyId, version: nextVersion }, "Rotated active Ed25519 signing key");
+  return getSigningKeyStatus();
 }
 
 export function canonicalReceiptMessage(params: {
@@ -82,6 +175,11 @@ export function signReceiptPayload(params: {
   const signature = crypto
     .sign(null, Buffer.from(message, "utf8"), keyPair.privateKeyPem)
     .toString("base64url");
+
+  signedCountByKeyId.set(
+    keyPair.keyId,
+    (signedCountByKeyId.get(keyPair.keyId) ?? 0) + 1
+  );
 
   return {
     id: params.id ?? crypto.randomUUID(),

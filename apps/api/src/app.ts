@@ -10,6 +10,8 @@ import { logger, redactPiiText } from "./lib/logger.js";
 import { benchmarksRouter } from "./routes/benchmarks.js";
 import { integrationsRouter } from "./routes/integrations.js";
 import { createJobsRouter } from "./routes/jobs.js";
+import { keysRouter } from "./routes/keys.js";
+import { policiesRouter } from "./routes/policies.js";
 import { createWebhooksRouter } from "./routes/webhooks.js";
 
 export interface AppDependencies {
@@ -61,6 +63,8 @@ export function createApp(deps: AppDependencies = {}) {
 
   app.use("/api/integrations", integrationsRouter);
   app.use("/api/jobs", createJobsRouter(orchestrator, ledger));
+  app.use("/api/policies", policiesRouter);
+  app.use("/api/keys", keysRouter);
   app.use("/api/webhooks", createWebhooksRouter(ledger));
   app.use("/api/benchmarks", benchmarksRouter);
 
