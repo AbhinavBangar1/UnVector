@@ -5,6 +5,7 @@ import type {
   DagNode,
   IdentifierType,
   JobState,
+  Jurisdiction,
   QuarantineItem,
   SignedReceipt,
 } from "@unvector/shared";
@@ -15,7 +16,7 @@ export interface JobRecord {
   workspaceId: string;
   subjectHash: string;
   identifierType: IdentifierType;
-  jurisdiction: "GDPR_ART_17" | "CCPA_DELETE";
+  jurisdiction: Jurisdiction;
   chaosProfile: ChaosProfile;
   state: JobState;
   discoveredCount: number;
@@ -61,6 +62,7 @@ export interface LedgerStore {
   ): Promise<boolean>;
   getJobSnapshot(jobId: string): Promise<JobSnapshot | null>;
   listJobs(workspaceId: string): Promise<JobRecord[]>;
+  resetWorkspace(workspaceId: string): Promise<{ deletedJobs: number }>;
 }
 
 export class InMemoryLedgerStore implements LedgerStore {
@@ -171,6 +173,26 @@ export class InMemoryLedgerStore implements LedgerStore {
     return Array.from(this.jobs.values())
       .filter((j) => j.workspaceId === workspaceId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async resetWorkspace(workspaceId: string): Promise<{ deletedJobs: number }> {
+    let deletedJobs = 0;
+    for (const [id, job] of this.jobs.entries()) {
+      if (job.workspaceId === workspaceId) {
+        this.jobs.delete(id);
+        this.nodes.delete(id);
+        this.traces.delete(id);
+        this.quarantine.delete(id);
+        this.receipts.delete(id);
+        deletedJobs += 1;
+      }
+    }
+    for (const key of Array.from(this.guards.values())) {
+      if (key.startsWith(`${workspaceId}:`)) {
+        this.guards.delete(key);
+      }
+    }
+    return { deletedJobs };
   }
 }
 
@@ -398,7 +420,7 @@ export class PostgresLedgerStore implements LedgerStore {
       workspace_id: string;
       subject_hash: string;
       identifier_type: IdentifierType;
-      jurisdiction: "GDPR_ART_17" | "CCPA_DELETE";
+      jurisdiction: Jurisdiction;
       chaos_profile: ChaosProfile;
       state: JobState;
       discovered_count: number;
@@ -537,7 +559,7 @@ export class PostgresLedgerStore implements LedgerStore {
       workspace_id: string;
       subject_hash: string;
       identifier_type: IdentifierType;
-      jurisdiction: "GDPR_ART_17" | "CCPA_DELETE";
+      jurisdiction: Jurisdiction;
       chaos_profile: ChaosProfile;
       state: JobState;
       discovered_count: number;
@@ -561,5 +583,19 @@ export class PostgresLedgerStore implements LedgerStore {
       createdAt: new Date(j.created_at).toISOString(),
       updatedAt: new Date(j.updated_at).toISOString(),
     }));
+  }
+
+  async resetWorkspace(workspaceId: string): Promise<{ deletedJobs: number }> {
+    return withTransaction(async (client) => {
+      await client.query(
+        "DELETE FROM webhook_erasure_guards WHERE workspace_id = $1",
+        [workspaceId]
+      );
+      const res = await client.query(
+        "DELETE FROM erasure_jobs WHERE workspace_id = $1",
+        [workspaceId]
+      );
+      return { deletedJobs: res.rowCount ?? 0 };
+    });
   }
 }

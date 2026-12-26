@@ -4,6 +4,7 @@ import {
   DsarRequestSchema,
   type ConnectorType,
   type DagNode,
+  type Jurisdiction,
 } from "@unvector/shared";
 import { runDiscoveryAgent } from "../agents/discovery.agent.js";
 import { runExecutorSwarmAgent } from "../agents/executor.agent.js";
@@ -16,6 +17,7 @@ import {
   runPolicyGatekeeperAgent,
   type PolicyRuleRecord,
 } from "../agents/policy.agent.js";
+import type { ReasoningProvider } from "../agents/reasoning.provider.js";
 import { runAdversarialVerifierAgent } from "../agents/verifier.agent.js";
 import { getReadOnlyAdapter, getWriteScopedAdapter } from "../connectors/index.js";
 import type {
@@ -53,9 +55,28 @@ export interface OrchestratorDeps {
   loadRules?: (workspaceId: string) => Promise<PolicyRuleRecord[]>;
   getReadOnlyAdapter?: (type: ConnectorType) => ReadOnlyAdapter;
   getWriteAdapter?: (type: ConnectorType) => ConnectorAdapter;
+  reasoning?: ReasoningProvider;
   retryOptions?: RetryOptions;
   maxVerifyPolls?: number;
   pollDelayMs?: number;
+}
+
+export interface ScanPreviewResult {
+  preview: true;
+  workspaceId: string;
+  subjectHash: string;
+  identifierType: string;
+  jurisdiction: Jurisdiction;
+  chaosProfile: string;
+  discoveredCount: number;
+  summary: {
+    erase: number;
+    anonymizeRetain: number;
+    holdBlocked: number;
+  };
+  requiresHitlApproval: boolean;
+  nodes: DagNode[];
+  traces: import("@unvector/shared").AgentTrace[];
 }
 
 /**
@@ -84,6 +105,67 @@ export class ErasureOrchestrator {
     const loader =
       this.deps.loadIntegrations ?? listActiveIntegrationsWithCredentials;
     return loader(workspaceId);
+  }
+
+  /**
+   * Read-only dry run: hashes identifier in RAM, scans connected integrations,
+   * and evaluates Policy Gatekeeper without writing to stores or ledger.
+   */
+  public async previewJob(rawInput: unknown): Promise<ScanPreviewResult> {
+    const parsed = DsarRequestSchema.parse(rawInput);
+    const workspaceId = parsed.workspaceId ?? DEFAULT_WORKSPACE_ID;
+    const previewJobId = crypto.randomUUID();
+
+    const ing = await runIngestionAgent({
+      jobId: previewJobId,
+      rawRequest: parsed,
+      aliasLookup: this.deps.aliasLookup,
+    });
+
+    const integrations = await this.getWorkspaceIntegrations(workspaceId);
+    const disc = await runDiscoveryAgent({
+      jobId: previewJobId,
+      integrations,
+      handles: ing.handles,
+      prevTraceHash: ing.trace.traceHash,
+      getAdapter: this.deps.getReadOnlyAdapter ?? getReadOnlyAdapter,
+    });
+
+    const rules = this.deps.loadRules
+      ? await this.deps.loadRules(workspaceId)
+      : await loadWorkspacePolicyRules(workspaceId);
+
+    const policy = await runPolicyGatekeeperAgent({
+      jobId: previewJobId,
+      items: disc.items,
+      nodes: disc.nodes,
+      prevTraceHash: disc.trace.traceHash,
+      chaosProfile: parsed.chaosProfile,
+      rules,
+      reasoning: this.deps.reasoning,
+    });
+
+    return {
+      preview: true,
+      workspaceId,
+      subjectHash: ing.subjectHash,
+      identifierType: ing.identifierType,
+      jurisdiction: parsed.jurisdiction,
+      chaosProfile: parsed.chaosProfile,
+      discoveredCount: disc.totalRecords,
+      summary: policy.summary,
+      requiresHitlApproval: policy.requiresHitlApproval,
+      nodes: policy.nodes,
+      traces: [ing.trace, disc.trace, policy.trace],
+    };
+  }
+
+  public async resetWorkspaceDemoData(
+    workspaceId: string = DEFAULT_WORKSPACE_ID
+  ): Promise<{ ok: true; workspaceId: string; deletedJobs: number }> {
+    this.handleVault.clear();
+    const res = await this.ledger.resetWorkspace(workspaceId);
+    return { ok: true, workspaceId, deletedJobs: res.deletedJobs };
   }
 
   public async startJob(rawInput: unknown): Promise<JobSnapshot> {
@@ -145,6 +227,7 @@ export class ErasureOrchestrator {
       prevTraceHash: disc.trace.traceHash,
       chaosProfile: parsed.chaosProfile,
       rules,
+      reasoning: this.deps.reasoning,
     });
 
     assertValidTransition("DISCOVERED", "POLICY_GATED");
@@ -288,6 +371,7 @@ export class ErasureOrchestrator {
       maxVerifyPolls: this.deps.maxVerifyPolls ?? 3,
       pollDelayMs: this.deps.pollDelayMs ?? 30,
       getAdapter: this.deps.getReadOnlyAdapter ?? getReadOnlyAdapter,
+      reasoning: this.deps.reasoning,
     });
 
     assertValidTransition("VERIFYING", verifier.finalState);
@@ -359,6 +443,7 @@ export class ErasureOrchestrator {
       maxVerifyPolls: this.deps.maxVerifyPolls,
       pollDelayMs: this.deps.pollDelayMs,
       getAdapter: this.deps.getReadOnlyAdapter ?? getReadOnlyAdapter,
+      reasoning: this.deps.reasoning,
     });
 
     assertValidTransition("VERIFYING", verifier.finalState);

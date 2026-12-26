@@ -111,5 +111,25 @@ describe("Jobs & Webhook Guard HTTP routes", () => {
     expect(guard.status).toBe(200);
     expect(guard.body.allowed).toBe(false);
     expect(guard.body.blockedByTombstone).toBe(true);
+
+    // 6. Read-only Scan Preview (does not create a job in ledger)
+    const dryRun = await request(app).post("/api/jobs/preview").send({
+      subjectIdentifier: "arthur.chevalier.1@acme-corp.test",
+      identifierType: "EMAIL",
+    });
+    expect(dryRun.status).toBe(200);
+    expect(dryRun.body.preview).toBe(true);
+    expect(dryRun.body.discoveredCount).toBe(1);
+    expect(dryRun.body.nodes).toHaveLength(1);
+    const histAfterPreview = await request(app).get("/api/jobs");
+    expect(histAfterPreview.body.summary.total).toBe(1);
+
+    // 7. Reset Demo Workspace
+    const resetRes = await request(app).post("/api/jobs/reset-demo").send();
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.ok).toBe(true);
+    expect(resetRes.body.deletedJobs).toBe(1);
+    const histAfterReset = await request(app).get("/api/jobs");
+    expect(histAfterReset.body.summary.total).toBe(0);
   });
 });

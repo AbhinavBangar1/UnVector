@@ -82,10 +82,19 @@ export const IdentifierTypeSchema = z.enum([
 ]);
 export type IdentifierType = z.infer<typeof IdentifierTypeSchema>;
 
+export const JurisdictionSchema = z.enum([
+  "GLOBAL",
+  "GDPR_ART_17",
+  "CCPA_DELETE",
+  "DPDP_INDIA",
+  "LGPD_BRAZIL",
+]);
+export type Jurisdiction = z.infer<typeof JurisdictionSchema>;
+
 export const DsarRequestSchema = z.object({
   subjectIdentifier: z.string().min(2).max(320),
   identifierType: IdentifierTypeSchema,
-  jurisdiction: z.enum(["GDPR_ART_17", "CCPA_DELETE"]).default("GDPR_ART_17"),
+  jurisdiction: JurisdictionSchema.default("GLOBAL"),
   chaosProfile: ChaosProfileSchema.default("NONE"),
   workspaceId: z.string().uuid().optional(),
   autoExecute: z.boolean().default(true),

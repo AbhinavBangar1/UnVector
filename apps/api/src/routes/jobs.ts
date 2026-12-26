@@ -48,6 +48,34 @@ export function createJobsRouter(
     }
   });
 
+  router.post(
+    "/preview",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const preview = await orchestrator.previewJob(req.body);
+        res.json(preview);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  router.post(
+    "/reset-demo",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const workspaceId =
+          typeof req.query.workspaceId === "string"
+            ? req.query.workspaceId
+            : DEFAULT_WORKSPACE_ID;
+        const result = await orchestrator.resetWorkspaceDemoData(workspaceId);
+        res.json(result);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = DsarRequestSchema.parse(req.body);
