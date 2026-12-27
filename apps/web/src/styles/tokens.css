@@ -1,0 +1,35 @@
+:root {
+  /* Extracted exact surfaces & hairlines from Penpot "UnVector · Final Enterprise UI" */
+  --uv-canvas: #faf9f6;
+  --uv-card: #ffffff;
+  --uv-subtle: #f9f8f5;
+  --uv-nav-active: #f3f4f6;
+  --uv-border: #e5e7eb;
+  --uv-border-strong: #d1d5db;
+
+  /* Ink & Typography Colors */
+  --uv-brand: #0b0f17;
+  --uv-ink: #111827;
+  --uv-ink-soft: #4b5563;
+  --uv-muted: #6b7280;
+
+  /* Semantic Status Accents */
+  --uv-emerald: #059669;
+  --uv-emerald-tint: #ecfdf5;
+  --uv-amber: #d97706;
+  --uv-amber-tint: #fffbeb;
+  --uv-red: #dc2626;
+  --uv-red-tint: #fef2f2;
+  --uv-blue: #2563eb;
+  --uv-blue-tint: #eff6ff;
+  --uv-teal: #0ea5a4;
+
+  /* Fonts */
+  --uv-font-ui: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --uv-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --uv-font-brand: "Plus Jakarta Sans", "Inter Tight", sans-serif;
+
+  /* Layout Geometry */
+  --uv-sidebar-width: 220px;
+  --uv-header-height: 64px;
+}
