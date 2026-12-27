@@ -226,7 +226,14 @@ export async function runPolicyGatekeeperAgent(params: {
   let holdBlocked = 0;
   let requiresHitlApproval = false;
 
-  const evaluatedNodes: DagNode[] = [];
+  const evaluatedPending: Array<{
+    node: DagNode;
+    dataCategory: string;
+    policyAction: PolicyAction;
+    needsApproval: boolean;
+    hasLegalHold: boolean;
+    legalHoldReason?: string;
+  }> = [];
 
   for (const node of params.nodes) {
     const raw = itemByNodeId.get(node.id);
@@ -277,21 +284,38 @@ export async function runPolicyGatekeeperAgent(params: {
 
     if (needsApproval) requiresHitlApproval = true;
 
-    const rationale = await reasoning.explainPolicyDecision({
-      entityName: node.entityName,
+    evaluatedPending.push({
+      node,
       dataCategory: entity?.dataCategory ?? "USER_PROFILE",
-      action: policyAction,
-      legalHold: hasLegalHold,
-    });
-
-    evaluatedNodes.push({
-      ...node,
       policyAction,
-      policyReason: entity?.legalHoldReason ?? rationale.explanation,
-      requiresApproval: needsApproval,
-      status: needsApproval ? "AWAITING_APPROVAL" : "PENDING",
+      needsApproval,
+      hasLegalHold,
+      legalHoldReason: entity?.legalHoldReason,
     });
   }
+
+  const explanations = await reasoning.explainPolicyDecisionsBatch(
+    evaluatedPending.map((item) => ({
+      entityName: item.node.entityName,
+      dataCategory: item.dataCategory,
+      action: item.policyAction,
+      legalHold: item.hasLegalHold,
+    }))
+  );
+
+  const evaluatedNodes: DagNode[] = evaluatedPending.map((item) => {
+    const rationale = explanations.get(item.node.entityName);
+    return {
+      ...item.node,
+      policyAction: item.policyAction,
+      policyReason:
+        item.legalHoldReason ??
+        rationale?.explanation ??
+        `${item.node.entityName}: ${item.policyAction}`,
+      requiresApproval: item.needsApproval,
+      status: item.needsApproval ? "AWAITING_APPROVAL" : "PENDING",
+    };
+  });
 
   const trace = buildTraceEntry({
     prevTraceHash: params.prevTraceHash,

@@ -21,9 +21,13 @@ const EnvSchema = z.object({
   UNVECTOR_ED25519_PUBLIC_KEY_PEM: z.string().optional(),
   UNVECTOR_SIGNING_KEY_ID: z.string().default("unvector-prod-key-v1"),
   DATABASE_URL: z.string().optional(),
-  REASONING_MODE: z.enum(["hybrid", "deterministic"]).default("hybrid"),
+  REASONING_MODE: z.enum(["strict", "hybrid", "deterministic"]).default("hybrid"),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODELS: z.string().optional(),
   GROQ_API_KEY: z.string().optional(),
+  GROQ_MODELS: z
+    .string()
+    .default("llama-3.1-8b-instant,llama-3.3-70b-versatile"),
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;
