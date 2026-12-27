@@ -20,6 +20,11 @@ const EnvSchema = z.object({
   UNVECTOR_ED25519_PRIVATE_KEY_PEM: z.string().optional(),
   UNVECTOR_ED25519_PUBLIC_KEY_PEM: z.string().optional(),
   UNVECTOR_SIGNING_KEY_ID: z.string().default("unvector-prod-key-v1"),
+  UNVECTOR_API_KEY: z.string().min(8).default("uv_demo_live_key_2026"),
+  UNVECTOR_WEBHOOK_SECRET: z
+    .string()
+    .min(8)
+    .default("dev-only-unvector-webhook-secret-v1"),
   DATABASE_URL: z.string().optional(),
   REASONING_MODE: z.enum(["strict", "hybrid", "deterministic"]).default("hybrid"),
   GEMINI_API_KEY: z.string().optional(),

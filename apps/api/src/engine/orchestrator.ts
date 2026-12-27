@@ -26,6 +26,7 @@ import type {
   SubjectHandles,
 } from "../connectors/types.js";
 import { deriveSubjectHash } from "../crypto/subject-hasher.js";
+import { notifyJobWebhook } from "../lib/webhook-notifier.js";
 import {
   DEFAULT_WORKSPACE_ID,
   listActiveIntegrationsWithCredentials,
@@ -171,6 +172,17 @@ export class ErasureOrchestrator {
   public async startJob(rawInput: unknown): Promise<JobSnapshot> {
     const parsed = DsarRequestSchema.parse(rawInput);
     const workspaceId = parsed.workspaceId ?? DEFAULT_WORKSPACE_ID;
+
+    if (parsed.idempotencyKey) {
+      const existing = await this.ledger.findJobByIdempotencyKey(
+        workspaceId,
+        parsed.idempotencyKey
+      );
+      if (existing) {
+        return existing;
+      }
+    }
+
     const jobId = crypto.randomUUID();
     const now = new Date().toISOString();
 
@@ -192,6 +204,9 @@ export class ErasureOrchestrator {
       state: "INGESTED",
       discoveredCount: 0,
       hitlApprovedByHash: null,
+      origin: parsed.origin,
+      requestIdempotencyKey: parsed.idempotencyKey ?? null,
+      webhookUrl: parsed.webhookUrl ?? null,
       createdAt: now,
       updatedAt: now,
     };
@@ -237,7 +252,11 @@ export class ErasureOrchestrator {
 
     // Pause cleanly for HITL approval or discovery preview if autoExecute=false
     if (!parsed.autoExecute || policy.requiresHitlApproval) {
-      return (await this.ledger.getJobSnapshot(jobId))!;
+      const paused = (await this.ledger.getJobSnapshot(jobId))!;
+      if (parsed.autoExecute) {
+        await notifyJobWebhook(paused);
+      }
+      return paused;
     }
 
     return this.executeAndVerify(jobId, integrations, ing.handles);
@@ -385,7 +404,9 @@ export class ErasureOrchestrator {
       await this.ledger.saveReceipt(verifier.receipt);
     }
 
-    return (await this.ledger.getJobSnapshot(params.jobId))!;
+    const finalSnap = (await this.ledger.getJobSnapshot(params.jobId))!;
+    await notifyJobWebhook(finalSnap);
+    return finalSnap;
   }
 
   private async executeAndVerify(
@@ -458,6 +479,8 @@ export class ErasureOrchestrator {
       await this.ledger.saveReceipt(verifier.receipt);
     }
 
-    return (await this.ledger.getJobSnapshot(jobId))!;
+    const finalSnap = (await this.ledger.getJobSnapshot(jobId))!;
+    await notifyJobWebhook(finalSnap);
+    return finalSnap;
   }
 }

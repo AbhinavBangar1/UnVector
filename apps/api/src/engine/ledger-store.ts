@@ -4,6 +4,7 @@ import type {
   ConnectorType,
   DagNode,
   IdentifierType,
+  JobOrigin,
   JobState,
   Jurisdiction,
   QuarantineItem,
@@ -21,6 +22,9 @@ export interface JobRecord {
   state: JobState;
   discoveredCount: number;
   hitlApprovedByHash: string | null;
+  origin?: JobOrigin;
+  requestIdempotencyKey?: string | null;
+  webhookUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,6 +65,10 @@ export interface LedgerStore {
     externalIdHash: string
   ): Promise<boolean>;
   getJobSnapshot(jobId: string): Promise<JobSnapshot | null>;
+  findJobByIdempotencyKey(
+    workspaceId: string,
+    idempotencyKey: string
+  ): Promise<JobSnapshot | null>;
   listJobs(workspaceId: string): Promise<JobRecord[]>;
   resetWorkspace(workspaceId: string): Promise<{ deletedJobs: number }>;
 }
@@ -74,7 +82,12 @@ export class InMemoryLedgerStore implements LedgerStore {
   private readonly guards = new Set<string>();
 
   async createJob(job: JobRecord): Promise<void> {
-    this.jobs.set(job.id, { ...job });
+    this.jobs.set(job.id, {
+      ...job,
+      origin: job.origin ?? "UI",
+      requestIdempotencyKey: job.requestIdempotencyKey ?? null,
+      webhookUrl: job.webhookUrl ?? null,
+    });
   }
 
   async updateJobState(
@@ -169,6 +182,21 @@ export class InMemoryLedgerStore implements LedgerStore {
     };
   }
 
+  async findJobByIdempotencyKey(
+    workspaceId: string,
+    idempotencyKey: string
+  ): Promise<JobSnapshot | null> {
+    for (const job of this.jobs.values()) {
+      if (
+        job.workspaceId === workspaceId &&
+        job.requestIdempotencyKey === idempotencyKey
+      ) {
+        return this.getJobSnapshot(job.id);
+      }
+    }
+    return null;
+  }
+
   async listJobs(workspaceId: string): Promise<JobRecord[]> {
     return Array.from(this.jobs.values())
       .filter((j) => j.workspaceId === workspaceId)
@@ -202,8 +230,9 @@ export class PostgresLedgerStore implements LedgerStore {
       `INSERT INTO erasure_jobs (
         id, workspace_id, subject_hash, identifier_type, jurisdiction,
         chaos_profile, state, discovered_count, hitl_approved_by_hash,
+        origin, request_idempotency_key, webhook_url,
         created_at, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
       [
         job.id,
         job.workspaceId,
@@ -214,6 +243,9 @@ export class PostgresLedgerStore implements LedgerStore {
         job.state,
         job.discoveredCount,
         job.hitlApprovedByHash,
+        job.origin ?? "UI",
+        job.requestIdempotencyKey ?? null,
+        job.webhookUrl ?? null,
         job.createdAt,
         job.updatedAt,
       ]
@@ -425,6 +457,9 @@ export class PostgresLedgerStore implements LedgerStore {
       state: JobState;
       discovered_count: number;
       hitl_approved_by_hash: string | null;
+      origin?: JobOrigin;
+      request_idempotency_key?: string | null;
+      webhook_url?: string | null;
       created_at: string;
       updated_at: string;
     }>(`SELECT * FROM erasure_jobs WHERE id = $1`, [jobId]);
@@ -501,6 +536,9 @@ export class PostgresLedgerStore implements LedgerStore {
         state: j.state,
         discoveredCount: j.discovered_count,
         hitlApprovedByHash: j.hitl_approved_by_hash,
+        origin: j.origin ?? "UI",
+        requestIdempotencyKey: j.request_idempotency_key ?? null,
+        webhookUrl: j.webhook_url ?? null,
         createdAt: new Date(j.created_at).toISOString(),
         updatedAt: new Date(j.updated_at).toISOString(),
       },
@@ -553,6 +591,20 @@ export class PostgresLedgerStore implements LedgerStore {
     };
   }
 
+  async findJobByIdempotencyKey(
+    workspaceId: string,
+    idempotencyKey: string
+  ): Promise<JobSnapshot | null> {
+    const { rows } = await getPool().query<{ id: string }>(
+      `SELECT id FROM erasure_jobs
+       WHERE workspace_id = $1 AND request_idempotency_key = $2
+       LIMIT 1`,
+      [workspaceId, idempotencyKey]
+    );
+    if (rows.length === 0) return null;
+    return this.getJobSnapshot(rows[0].id);
+  }
+
   async listJobs(workspaceId: string): Promise<JobRecord[]> {
     const { rows } = await getPool().query<{
       id: string;
@@ -564,6 +616,9 @@ export class PostgresLedgerStore implements LedgerStore {
       state: JobState;
       discovered_count: number;
       hitl_approved_by_hash: string | null;
+      origin?: JobOrigin;
+      request_idempotency_key?: string | null;
+      webhook_url?: string | null;
       created_at: string;
       updated_at: string;
     }>(
@@ -580,6 +635,9 @@ export class PostgresLedgerStore implements LedgerStore {
       state: j.state,
       discoveredCount: j.discovered_count,
       hitlApprovedByHash: j.hitl_approved_by_hash,
+      origin: j.origin ?? "UI",
+      requestIdempotencyKey: j.request_idempotency_key ?? null,
+      webhookUrl: j.webhook_url ?? null,
       createdAt: new Date(j.created_at).toISOString(),
       updatedAt: new Date(j.updated_at).toISOString(),
     }));

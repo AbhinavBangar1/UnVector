@@ -91,6 +91,9 @@ export const JurisdictionSchema = z.enum([
 ]);
 export type Jurisdiction = z.infer<typeof JurisdictionSchema>;
 
+export const JobOriginSchema = z.enum(["UI", "API", "MCP"]);
+export type JobOrigin = z.infer<typeof JobOriginSchema>;
+
 export const DsarRequestSchema = z.object({
   subjectIdentifier: z.string().min(2).max(320),
   identifierType: IdentifierTypeSchema,
@@ -98,8 +101,21 @@ export const DsarRequestSchema = z.object({
   chaosProfile: ChaosProfileSchema.default("NONE"),
   workspaceId: z.string().uuid().optional(),
   autoExecute: z.boolean().default(true),
+  origin: JobOriginSchema.default("UI"),
+  idempotencyKey: z.string().min(1).max(160).optional(),
+  webhookUrl: z.string().url().max(500).optional(),
 });
 export type DsarRequest = z.infer<typeof DsarRequestSchema>;
+
+export const PublicErasureRequestSchema = z.object({
+  identifier_type: IdentifierTypeSchema,
+  identifier: z.string().min(2).max(320),
+  jurisdiction: JurisdictionSchema.default("GLOBAL"),
+  profile: ChaosProfileSchema.default("NONE"),
+  origin: z.enum(["API", "MCP"]).default("API"),
+  webhook_url: z.string().url().max(500).optional(),
+});
+export type PublicErasureRequest = z.infer<typeof PublicErasureRequestSchema>;
 
 export const DagNodeSchema = z.object({
   id: z.string(),
