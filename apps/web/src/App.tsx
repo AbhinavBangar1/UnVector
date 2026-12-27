@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import type { ShellCounts } from "./components/AppShell";
 import { api } from "./lib/api";
+import { ConsolePage } from "./pages/ConsolePage";
+import { DocsPage } from "./pages/DocsPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { PoliciesPage } from "./pages/PoliciesPage";
@@ -79,6 +81,24 @@ export function App() {
           path="/governance/keys"
           element={
             <SigningKeysPage counts={counts} onRefreshCounts={refreshCounts} />
+          }
+        />
+        <Route
+          path="/developers/console"
+          element={
+            <ConsolePage counts={counts} onRefreshCounts={refreshCounts} />
+          }
+        />
+        <Route
+          path="/docs"
+          element={
+            <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
+          }
+        />
+        <Route
+          path="/docs/:section"
+          element={
+            <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
           }
         />
         <Route path="*" element={<Navigate to="/" replace />} />

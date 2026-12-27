@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, Link, useLocation } from "react-router-dom";
 import {
   Blocks,
+  BookOpen,
   Clock,
   KeyRound,
   Menu,
   Scale,
   ShieldCheck,
+  Terminal,
   X,
 } from "lucide-react";
 import { UnVectorLogo } from "./UnVectorLogo";
@@ -22,6 +24,7 @@ interface AppShellProps {
   title: string;
   rightAction?: ReactNode;
   counts?: Partial<ShellCounts>;
+  fullBleed?: boolean;
   children: ReactNode;
 }
 
@@ -30,6 +33,7 @@ export function AppShell({
   title,
   rightAction,
   counts,
+  fullBleed = false,
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -161,6 +165,36 @@ export function AppShell({
             </li>
           </ul>
         </div>
+
+        <div>
+          <p className="mb-2 px-2.5 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-[var(--uv-muted)]">
+            Developers
+          </p>
+          <ul className="space-y-1">
+            <li>
+              <NavLink
+                to="/developers/console"
+                className={({ isActive }) => navLinkClass(isActive)}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Terminal className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>Console</span>
+                </span>
+              </NavLink>
+            </li>
+            <li>
+              <Link
+                to="/docs"
+                className={navLinkClass(location.pathname.startsWith("/docs"))}
+              >
+                <span className="flex items-center gap-2.5">
+                  <BookOpen className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>Docs</span>
+                </span>
+              </Link>
+            </li>
+          </ul>
+        </div>
       </nav>
 
       {/* Sidebar Footer */}
@@ -222,7 +256,12 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-h-dvh flex-col lg:pl-[220px]">
-        <header className="sticky top-0 z-20 flex min-h-[64px] items-center justify-between gap-4 border-b border-[var(--uv-border)] bg-[var(--uv-card)] px-4 py-2.5 sm:px-7">
+        <header
+          className={[
+            "sticky top-0 z-20 flex min-h-[64px] items-center justify-between gap-4 border-b border-[var(--uv-border)] bg-[var(--uv-card)] px-4 py-2.5 sm:px-7",
+            fullBleed ? "lg:hidden" : "",
+          ].join(" ")}
+        >
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
@@ -237,9 +276,15 @@ export function AppShell({
               <p className="truncate text-[0.75rem] font-medium leading-tight text-[var(--uv-muted)]">
                 {breadcrumb}
               </p>
-              <h1 className="truncate text-[1.125rem] font-semibold leading-snug tracking-[-0.015em] text-[var(--uv-ink)]">
-                {title}
-              </h1>
+              {fullBleed ? (
+                <p className="truncate text-[1.125rem] font-semibold leading-snug tracking-[-0.015em] text-[var(--uv-ink)]">
+                  {title}
+                </p>
+              ) : (
+                <h1 className="truncate text-[1.125rem] font-semibold leading-snug tracking-[-0.015em] text-[var(--uv-ink)]">
+                  {title}
+                </h1>
+              )}
             </div>
           </div>
 
@@ -250,9 +295,13 @@ export function AppShell({
           )}
         </header>
 
-        <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-7">
-          {children}
-        </main>
+        {fullBleed ? (
+          <main className="flex flex-1 flex-col">{children}</main>
+        ) : (
+          <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-7">
+            {children}
+          </main>
+        )}
       </div>
     </div>
   );
