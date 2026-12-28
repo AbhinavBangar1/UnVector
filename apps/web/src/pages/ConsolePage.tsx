@@ -4,17 +4,8 @@ import { AppShell, type ShellCounts } from "../components/AppShell";
 import { api, type JobRecord } from "../lib/api";
 import { formatDateTime, shortHash } from "../lib/format";
 import {
-  AGENT_ACTIVITY_SEED,
-  API_KEYS_SEED,
-  API_REQUEST_LOGS_SEED,
   CONSOLE_TABS,
-  MCP_AGENT_DAILY_SERIES_SEED,
-  MCP_AGENT_METRICS_SEED,
   MCP_CLIENT_CONFIG_SNIPPET,
-  MCP_TOOL_PERMISSIONS_SEED,
-  REST_API_DAILY_SERIES_SEED,
-  REST_API_METRICS_SEED,
-  WEBHOOKS_SEED,
   type AgentActivityEntry,
   type ApiKeyEntry,
   type ApiRequestLogEntry,
@@ -24,6 +15,73 @@ import {
   type McpToolPermissionEntry,
   type WebhookEntry,
 } from "../data/console.seed";
+
+function buildLiveMetrics(jobs: JobRecord[], kind: "API" | "MCP"): {
+  kpis: KpiMetric[];
+  series: DailySeriesPoint[];
+} {
+  const total = jobs.length;
+  const certified = jobs.filter((j) => j.state === "CERTIFIED").length;
+  const blocked = jobs.filter(
+    (j) => j.state === "POLICY_GATED" || j.state === "QUARANTINED"
+  ).length;
+  const quarantined = jobs.filter((j) => j.state === "QUARANTINED").length;
+  const passRate = total > 0 ? Math.round((certified / total) * 100) : 0;
+
+  const kpis: KpiMetric[] = [
+    {
+      label: kind === "API" ? "API requests" : "MCP tool runs",
+      value: String(total),
+      sublabel: "Live workspace runs",
+    },
+    {
+      label: "Certified empty",
+      value: String(certified),
+      sublabel: `${passRate}% pass rate`,
+    },
+    {
+      label: "Blocked / held",
+      value: String(blocked),
+      sublabel: "409 receipt lock",
+    },
+    {
+      label: "Quarantined",
+      value: String(quarantined),
+      sublabel: "Residual check",
+    },
+    {
+      label: "PII logged",
+      value: "0 B",
+      sublabel: "HMAC-SHA256 only",
+    },
+    {
+      label: "Receipt signing",
+      value: "Ed25519",
+      sublabel: "SHA-256 chain",
+    },
+  ];
+
+  const today = new Date();
+  const buckets = new Map<string, DailySeriesPoint>();
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    const key = d.toISOString().slice(0, 10);
+    buckets.set(key, { dayLabel: key.slice(5), successful: 0, unsuccessful: 0 });
+  }
+
+  for (const job of jobs) {
+    const key = job.createdAt.slice(0, 10);
+    const pt = buckets.get(key);
+    if (!pt) continue;
+    if (job.state === "CERTIFIED") pt.successful += 1;
+    else if (job.state === "POLICY_GATED" || job.state === "QUARANTINED") {
+      pt.unsuccessful += 1;
+    }
+  }
+
+  return { kpis, series: [...buckets.values()] };
+}
 
 interface PageProps {
   counts: ShellCounts;
@@ -89,7 +147,7 @@ function MetricsSection({
               {chartTitle}
             </h4>
             <p className="mt-0.5 text-[0.75rem] text-[var(--uv-muted)]">
-              Last 14 days, sample data
+              Last 14 days
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -142,20 +200,18 @@ export function ConsolePage({ counts }: PageProps) {
   const [activeTab, setActiveTab] = useState<ConsoleTabId>("metrics");
   const [showBlockedOnly, setShowBlockedOnly] = useState(false);
 
-  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => API_KEYS_SEED);
+  const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>([]);
   const [newKeyName, setNewKeyName] = useState("");
   const [creatingKey, setCreatingKey] = useState(false);
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
 
-  const [webhooks, setWebhooks] = useState<WebhookEntry[]>(() => WEBHOOKS_SEED);
+  const [webhooks, setWebhooks] = useState<WebhookEntry[]>([]);
   const [addingWebhook, setAddingWebhook] = useState(false);
   const [newWebhookUrl, setNewWebhookUrl] = useState("");
   const [newWebhookEvents, setNewWebhookEvents] = useState("job.needs_action, job.certified");
   const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
 
-  const [mcpTools, setMcpTools] = useState<McpToolPermissionEntry[]>(
-    () => MCP_TOOL_PERMISSIONS_SEED
-  );
+  const [mcpTools, setMcpTools] = useState<McpToolPermissionEntry[]>([]);
   const [copiedConfig, setCopiedConfig] = useState(false);
   const [liveJobs, setLiveJobs] = useState<JobRecord[]>([]);
 
@@ -206,8 +262,26 @@ export function ConsolePage({ counts }: PageProps) {
           blocked,
         };
       });
-    return [...liveEntries, ...API_REQUEST_LOGS_SEED];
+    return liveEntries;
   }, [liveJobs]);
+
+  const restMetrics = useMemo(
+    () =>
+      buildLiveMetrics(
+        liveJobs.filter((j) => j.origin === "API"),
+        "API"
+      ),
+    [liveJobs]
+  );
+
+  const mcpMetrics = useMemo(
+    () =>
+      buildLiveMetrics(
+        liveJobs.filter((j) => j.origin === "MCP"),
+        "MCP"
+      ),
+    [liveJobs]
+  );
 
   const mergedAgentActivity = useMemo<AgentActivityEntry[]>(() => {
     const liveMcpEntries: AgentActivityEntry[] = liveJobs
@@ -237,7 +311,7 @@ export function ConsolePage({ counts }: PageProps) {
                 : "blue",
         when: formatDateTime(job.createdAt),
       }));
-    return [...liveMcpEntries, ...AGENT_ACTIVITY_SEED];
+    return liveMcpEntries;
   }, [liveJobs]);
 
   const visibleRequestLogs = useMemo(
@@ -400,15 +474,15 @@ export function ConsolePage({ counts }: PageProps) {
           <div className="space-y-8">
             <MetricsSection
               heading="REST API"
-              kpis={REST_API_METRICS_SEED}
+              kpis={restMetrics.kpis}
               chartTitle="Requests per day"
-              series={REST_API_DAILY_SERIES_SEED}
+              series={restMetrics.series}
             />
             <MetricsSection
               heading="MCP agents"
-              kpis={MCP_AGENT_METRICS_SEED}
+              kpis={mcpMetrics.kpis}
               chartTitle="Tool calls per day"
-              series={MCP_AGENT_DAILY_SERIES_SEED}
+              series={mcpMetrics.series}
             />
           </div>
         )}
@@ -452,7 +526,17 @@ export function ConsolePage({ counts }: PageProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                    {visibleRequestLogs.map((row) => {
+                    {visibleRequestLogs.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="px-5 py-8 text-center text-[0.8125rem] text-[var(--uv-muted)]"
+                        >
+                          No API or MCP requests recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleRequestLogs.map((row) => {
                       const codeClass =
                         row.statusCode >= 400
                           ? "bg-[var(--uv-amber-tint)] text-[#B45309]"
@@ -478,7 +562,8 @@ export function ConsolePage({ counts }: PageProps) {
                           </td>
                         </tr>
                       );
-                    })}
+                    })
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -505,7 +590,17 @@ export function ConsolePage({ counts }: PageProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                    {mergedAgentActivity.map((row) => (
+                    {mergedAgentActivity.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={4}
+                          className="px-5 py-8 text-center text-[0.8125rem] text-[var(--uv-muted)]"
+                        >
+                          No MCP agent tool calls recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      mergedAgentActivity.map((row) => (
                       <tr key={row.id} className="hover:bg-[var(--uv-subtle)]/60">
                         <td className="px-5 py-3 text-[var(--uv-ink)]">{row.agent}</td>
                         <td className="px-4 py-3 font-mono text-[0.78125rem] text-[var(--uv-ink)]">
@@ -522,7 +617,8 @@ export function ConsolePage({ counts }: PageProps) {
                           {row.when}
                         </td>
                       </tr>
-                    ))}
+                    ))
+                    )}
                   </tbody>
                 </table>
               </div>
