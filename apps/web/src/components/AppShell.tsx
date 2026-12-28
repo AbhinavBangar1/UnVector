@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { TeamModal } from "./TeamModal";
 import { UnVectorLogo } from "./UnVectorLogo";
 
 export interface ShellCounts {
@@ -39,6 +40,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
@@ -214,7 +216,12 @@ export function AppShell({
         </div>
 
         <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setTeamOpen(true)}
+            title="Manage workspace team & invites"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[6px] py-1 text-left transition-colors hover:bg-[var(--uv-subtle)]"
+          >
             <div
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--uv-brand)] text-[0.6875rem] font-semibold tracking-wide text-white"
               aria-hidden="true"
@@ -226,10 +233,10 @@ export function AppShell({
                 {user?.workspaceName ?? "Acme Corp."}
               </p>
               <p className="truncate text-[0.75rem] leading-tight text-[var(--uv-muted)]">
-                Production · DPO
+                Production · {user?.role ?? "DPO"}
               </p>
             </div>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -324,6 +331,8 @@ export function AppShell({
           </main>
         )}
       </div>
+
+      <TeamModal open={teamOpen} onClose={() => setTeamOpen(false)} />
     </div>
   );
 }

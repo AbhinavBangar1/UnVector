@@ -7,13 +7,18 @@ import {
   type ReactNode,
 } from "react";
 import type { User } from "@supabase/supabase-js";
+import type { WorkspaceRole } from "@unvector/shared";
+import { api } from "./api";
 import { isSupabaseConfigured, supabase } from "./supabase";
 
 export interface AuthSessionUser {
+  id: string;
   email: string;
   fullName: string;
+  workspaceId: string;
   workspaceName: string;
   initials: string;
+  role: WorkspaceRole;
   provider: string;
 }
 
@@ -31,15 +36,18 @@ interface AuthContextValue {
     fullName: string,
     email: string,
     workspaceName: string,
-    password: string
+    password: string,
+    inviteToken?: string
   ) => Promise<AuthActionResult>;
   signInWithOAuth: (provider: "google" | "github") => Promise<AuthActionResult>;
   signInWithSso: (email: string) => Promise<AuthActionResult>;
   resetPassword: (email: string) => Promise<AuthActionResult>;
+  refreshWorkspace: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const DEMO_STORAGE_KEY = "unvector_session";
+export const PENDING_INVITE_KEY = "unvector_pending_invite";
 
 function computeInitials(workspaceName: string): string {
   const words = workspaceName.trim().split(/\s+/).filter(Boolean);
@@ -49,7 +57,7 @@ function computeInitials(workspaceName: string): string {
   return (workspaceName.trim().slice(0, 2) || "AC").toUpperCase();
 }
 
-function mapSupabaseUser(user: User): AuthSessionUser {
+function mapBaseSupabaseUser(user: User): AuthSessionUser {
   const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
   const fullName =
     (typeof meta.full_name === "string" && meta.full_name.trim()) ||
@@ -65,10 +73,13 @@ function mapSupabaseUser(user: User): AuthSessionUser {
       : "email";
 
   return {
+    id: user.id,
     email: user.email ?? "dpo@acmecorp.com",
     fullName,
+    workspaceId: "00000000-0000-4000-8000-000000000001",
     workspaceName,
     initials: computeInitials(workspaceName),
+    role: "DPO",
     provider,
   };
 }
@@ -80,10 +91,13 @@ function readDemoSession(): AuthSessionUser | null {
     const parsed = JSON.parse(raw) as Partial<AuthSessionUser>;
     const workspaceName = parsed.workspaceName?.trim() || "Acme Corp.";
     return {
+      id: parsed.id || "usr-founder-demo",
       email: parsed.email?.trim() || "dpo@acmecorp.com",
       fullName: parsed.fullName?.trim() || "Alex Rivera",
+      workspaceId: parsed.workspaceId || "00000000-0000-4000-8000-000000000001",
       workspaceName,
       initials: computeInitials(workspaceName),
+      role: parsed.role || "OWNER",
       provider: parsed.provider || "demo",
     };
   } catch {
@@ -99,6 +113,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
+  const hydrateWorkspaceMembership = useCallback(
+    async (base: AuthSessionUser, inviteTokenHint?: string): Promise<AuthSessionUser> => {
+      const pendingToken =
+        inviteTokenHint || localStorage.getItem(PENDING_INVITE_KEY) || undefined;
+      try {
+        const res = await api.getMyWorkspace();
+        localStorage.removeItem(PENDING_INVITE_KEY);
+        return {
+          ...base,
+          workspaceId: res.workspace.id,
+          workspaceName: res.workspace.name,
+          initials: computeInitials(res.workspace.name),
+          role: res.member.role,
+        };
+      } catch {
+        try {
+          const boot = await api.bootstrapWorkspace({
+            workspaceName: pendingToken ? undefined : base.workspaceName,
+            fullName: base.fullName,
+            email: base.email,
+            inviteToken: pendingToken,
+          });
+          localStorage.removeItem(PENDING_INVITE_KEY);
+          return {
+            ...base,
+            workspaceId: boot.workspace.id,
+            workspaceName: boot.workspace.name,
+            initials: computeInitials(boot.workspace.name),
+            role: boot.member.role,
+          };
+        } catch {
+          return base;
+        }
+      }
+    },
+    []
+  );
+
   useEffect(() => {
     if (!supabase) {
       setLoading(false);
@@ -106,42 +158,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    const syncUser = async (supaUser: User | null) => {
+      if (!supaUser) {
+        if (active) {
+          setUser(null);
+          setLoading(false);
+        }
+        return;
+      }
+      const meta = (supaUser.user_metadata ?? {}) as Record<string, unknown>;
+      const inviteHint =
+        typeof meta.invite_token === "string" ? meta.invite_token : undefined;
+      const base = mapBaseSupabaseUser(supaUser);
+      const hydrated = await hydrateWorkspaceMembership(base, inviteHint);
+      if (active) {
+        setUser(hydrated);
+        setLoading(false);
+      }
+    };
+
     supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setUser(data.session?.user ? mapSupabaseUser(data.session.user) : null);
-      setLoading(false);
+      void syncUser(data.session?.user ?? null);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!active) return;
-      setUser(session?.user ? mapSupabaseUser(session.user) : null);
-      setLoading(false);
+      void syncUser(session?.user ?? null);
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [hydrateWorkspaceMembership]);
 
   const persistDemoUser = useCallback(
-    (next: Omit<AuthSessionUser, "initials">) => {
-      const full: AuthSessionUser = {
+    async (
+      next: Omit<AuthSessionUser, "initials" | "workspaceId" | "role"> & {
+        inviteToken?: string;
+      }
+    ) => {
+      const base: AuthSessionUser = {
         ...next,
+        workspaceId: "00000000-0000-4000-8000-000000000001",
         initials: computeInitials(next.workspaceName),
+        role: "OWNER",
       };
-      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(full));
-      setUser(full);
+      const hydrated = await hydrateWorkspaceMembership(base, next.inviteToken);
+      localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(hydrated));
+      setUser(hydrated);
     },
-    []
+    [hydrateWorkspaceMembership]
   );
 
   const signInWithPassword = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
       if (!supabase) {
-        persistDemoUser({
+        await persistDemoUser({
+          id: "usr-founder-demo",
           email,
           fullName: email.split("@")[0] || "Alex Rivera",
           workspaceName: "Acme Corp.",
@@ -160,17 +235,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       fullName: string,
       email: string,
       workspaceName: string,
-      password: string
+      password: string,
+      inviteToken?: string
     ): Promise<AuthActionResult> => {
       if (!supabase) {
-        persistDemoUser({
+        await persistDemoUser({
+          id: `usr-${Date.now()}`,
           email,
           fullName,
-          workspaceName,
+          workspaceName: workspaceName || "Acme Corp.",
           provider: "credentials",
+          inviteToken,
         });
         return {};
       }
+
+      if (inviteToken) {
+        localStorage.setItem(PENDING_INVITE_KEY, inviteToken);
+      }
+
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -178,7 +261,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           emailRedirectTo: `${window.location.origin}/`,
           data: {
             full_name: fullName,
-            workspace_name: workspaceName,
+            workspace_name: workspaceName || undefined,
+            invite_token: inviteToken || undefined,
           },
         },
       });
@@ -194,7 +278,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithOAuth = useCallback(
     async (provider: "google" | "github"): Promise<AuthActionResult> => {
       if (!supabase) {
-        persistDemoUser({
+        await persistDemoUser({
+          id: "usr-founder-demo",
           email: "dpo@acmecorp.com",
           fullName: "Alex Rivera",
           workspaceName: "Acme Corp.",
@@ -217,7 +302,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string): Promise<AuthActionResult> => {
       const domain = email.includes("@") ? email.split("@")[1]?.trim() : "";
       if (!supabase) {
-        persistDemoUser({
+        await persistDemoUser({
+          id: "usr-founder-demo",
           email: email || "dpo@acmecorp.com",
           fullName: "Alex Rivera",
           workspaceName: "Acme Corp.",
@@ -251,8 +337,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? { error: error.message } : {};
   }, []);
 
+  const refreshWorkspace = useCallback(async () => {
+    if (!user) return;
+    const hydrated = await hydrateWorkspaceMembership(user);
+    setUser(hydrated);
+  }, [hydrateWorkspaceMembership, user]);
+
   const signOut = useCallback(async () => {
     localStorage.removeItem(DEMO_STORAGE_KEY);
+    localStorage.removeItem(PENDING_INVITE_KEY);
     if (supabase) {
       await supabase.auth.signOut();
     }
@@ -270,6 +363,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signInWithOAuth,
         signInWithSso,
         resetPassword,
+        refreshWorkspace,
         signOut,
       }}
     >

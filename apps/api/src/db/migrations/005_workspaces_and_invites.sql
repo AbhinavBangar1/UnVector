@@ -1,13 +1,8 @@
-CREATE TABLE IF NOT EXISTS workspaces (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  slug TEXT NOT NULL UNIQUE,
-  allowed_domain TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
+ALTER TABLE workspaces
+  ADD COLUMN IF NOT EXISTS allowed_domain TEXT;
 
 CREATE TABLE IF NOT EXISTS workspace_members (
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
@@ -24,7 +19,7 @@ CREATE INDEX IF NOT EXISTS idx_workspace_members_email
 
 CREATE TABLE IF NOT EXISTS workspace_invites (
   id UUID PRIMARY KEY,
-  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'DPO',
   token TEXT NOT NULL UNIQUE,
@@ -38,5 +33,5 @@ CREATE INDEX IF NOT EXISTS idx_workspace_invites_token
   ON workspace_invites (token);
 
 INSERT INTO workspaces (id, name, slug, allowed_domain)
-VALUES ('00000000-0000-4000-8000-000000000001', 'Acme Corp.', 'acme-corp', NULL)
-ON CONFLICT (id) DO NOTHING;
+VALUES ('00000000-0000-4000-8000-000000000001'::uuid, 'Acme Corp.', 'acme-corp', NULL)
+ON CONFLICT DO NOTHING;

@@ -12,6 +12,10 @@ import type {
   PolicyAction,
   QuarantineItem,
   SignedReceipt,
+  WorkspaceInvite,
+  WorkspaceMember,
+  WorkspaceRecord,
+  WorkspaceRole,
 } from "@unvector/shared";
 import { supabase } from "./supabase";
 
@@ -125,6 +129,20 @@ export interface SigningKeysResponse {
     status: "ACTIVE";
   };
   history: PublicSigningKeyInfo[];
+}
+
+export interface WorkspaceMeResponse {
+  workspace: WorkspaceRecord;
+  member: WorkspaceMember;
+  members: WorkspaceMember[];
+  invites: WorkspaceInvite[];
+}
+
+export interface InvitePreviewResponse {
+  workspaceName: string;
+  email: string;
+  role: WorkspaceRole;
+  expiresAt: string;
 }
 
 export interface DeveloperOverviewResponse {
@@ -349,4 +367,50 @@ export const api = {
         body: JSON.stringify({ enabled }),
       }
     ),
+
+  previewWorkspaceInvite: (token: string) =>
+    requestJson<InvitePreviewResponse>(
+      `/api/workspaces/invites/${encodeURIComponent(token)}`
+    ),
+  getMyWorkspace: () => requestJson<WorkspaceMeResponse>("/api/workspaces/me"),
+  bootstrapWorkspace: (body: {
+    workspaceName?: string;
+    fullName?: string;
+    email?: string;
+    inviteToken?: string;
+  }) =>
+    requestJson<WorkspaceMeResponse>("/api/workspaces/bootstrap", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateWorkspaceSettings: (body: {
+    name?: string;
+    allowedDomain?: string | null;
+  }) =>
+    requestJson<{ workspace: WorkspaceRecord }>("/api/workspaces/me", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  createWorkspaceInvite: (email: string, role: WorkspaceRole) =>
+    requestJson<{ invite: WorkspaceInvite; invitePath: string }>(
+      "/api/workspaces/invites",
+      {
+        method: "POST",
+        body: JSON.stringify({ email, role }),
+      }
+    ),
+  revokeWorkspaceInvite: (id: string) =>
+    requestJson<void>(`/api/workspaces/invites/${id}`, { method: "DELETE" }),
+  updateWorkspaceMemberRole: (userId: string, role: WorkspaceRole) =>
+    requestJson<{ member: WorkspaceMember }>(
+      `/api/workspaces/members/${encodeURIComponent(userId)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      }
+    ),
+  removeWorkspaceMember: (userId: string) =>
+    requestJson<void>(`/api/workspaces/members/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+    }),
 };

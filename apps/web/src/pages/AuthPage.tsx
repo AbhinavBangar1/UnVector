@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { UnVectorLogo } from "../components/UnVectorLogo";
-import { useAuth } from "../lib/auth";
+import { api, type InvitePreviewResponse } from "../lib/api";
+import { PENDING_INVITE_KEY, useAuth } from "../lib/auth";
 
 interface AuthPageProps {
   mode: "login" | "signup";
@@ -59,6 +60,8 @@ function EnterpriseSsoIcon() {
 export function AuthPage({ mode }: AuthPageProps) {
   const isLogin = mode === "login";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const inviteToken = searchParams.get("invite")?.trim() || undefined;
   const { signInWithPassword, signUp, signInWithOAuth, signInWithSso, resetPassword } =
     useAuth();
 
@@ -66,9 +69,32 @@ export function AuthPage({ mode }: AuthPageProps) {
   const [email, setEmail] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [password, setPassword] = useState("");
+  const [invitePreview, setInvitePreview] = useState<InvitePreviewResponse | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!inviteToken) {
+      setInvitePreview(null);
+      return;
+    }
+    localStorage.setItem(PENDING_INVITE_KEY, inviteToken);
+    let active = true;
+    api
+      .previewWorkspaceInvite(inviteToken)
+      .then((res) => {
+        if (!active) return;
+        setInvitePreview(res);
+        if (res.email) setEmail((prev) => prev || res.email);
+      })
+      .catch(() => {
+        if (active) setError("This invite link is invalid or has expired.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [inviteToken]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +110,7 @@ export function AuthPage({ mode }: AuthPageProps) {
       setError("Enter your full name.");
       return;
     }
-    if (!isLogin && !workspaceName.trim()) {
+    if (!isLogin && !inviteToken && !workspaceName.trim()) {
       setError("Enter a workspace name.");
       return;
     }
@@ -101,7 +127,13 @@ export function AuthPage({ mode }: AuthPageProps) {
     try {
       const res = isLogin
         ? await signInWithPassword(trimmedEmail, password)
-        : await signUp(fullName.trim(), trimmedEmail, workspaceName.trim(), password);
+        : await signUp(
+            fullName.trim(),
+            trimmedEmail,
+            workspaceName.trim(),
+            password,
+            inviteToken
+          );
 
       if (res.error) {
         setError(res.error);
@@ -180,8 +212,18 @@ export function AuthPage({ mode }: AuthPageProps) {
 
         {/* Heading (no subtitle, matching Penpot spec) */}
         <h1 className="mt-2 text-center text-[18px] font-semibold leading-[1.45] text-[#0B0F17]">
-          {isLogin ? "Sign in to your workspace" : "Create your UnVector workspace"}
+          {isLogin
+            ? "Sign in to your workspace"
+            : invitePreview
+              ? `Join ${invitePreview.workspaceName}`
+              : "Create your UnVector workspace"}
         </h1>
+
+        {invitePreview && !isLogin && (
+          <div className="mt-4 rounded-[8px] border border-[#BFDBFE] bg-[var(--uv-blue-tint)] px-3 py-2 text-center text-[12px] font-medium text-[#1D4ED8]">
+            You&apos;ve been invited as <span className="font-mono font-semibold">{invitePreview.role}</span>
+          </div>
+        )}
 
         {/* Credentials Form */}
         <form onSubmit={handleSubmit} className="mt-8 space-y-3.5" noValidate>
@@ -223,7 +265,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             />
           </div>
 
-          {!isLogin && (
+          {!isLogin && !inviteToken && (
             <div>
               <label
                 htmlFor="auth-workspace"
@@ -292,10 +334,14 @@ export function AuthPage({ mode }: AuthPageProps) {
               {submitting
                 ? isLogin
                   ? "Signing in..."
-                  : "Creating workspace..."
+                  : inviteToken
+                    ? "Joining workspace..."
+                    : "Creating workspace..."
                 : isLogin
                   ? "Sign in"
-                  : "Create workspace"}
+                  : inviteToken
+                    ? "Join workspace"
+                    : "Create workspace"}
             </button>
           </div>
         </form>
