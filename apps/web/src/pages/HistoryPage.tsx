@@ -11,6 +11,7 @@ import {
   downloadFile,
   formatDateTime,
   getJobStatusMeta,
+  getOriginMeta,
   shortHash,
 } from "../lib/format";
 
@@ -334,8 +335,15 @@ export function HistoryPage({ counts }: PageProps) {
                         className="transition-colors hover:bg-[var(--uv-subtle)]/65"
                       >
                         <td className="px-5 py-3.5">
-                          <div className="font-mono text-[0.75rem] font-medium text-[var(--uv-ink)]">
-                            {shortHash(job.subjectHash, 12, 6)}
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[0.75rem] font-medium text-[var(--uv-ink)]">
+                              {shortHash(job.subjectHash, 12, 6)}
+                            </span>
+                            <span
+                              className={`rounded-[4px] border px-1.5 py-0.5 font-mono text-[0.625rem] font-medium ${getOriginMeta(job.origin).pillClass}`}
+                            >
+                              {getOriginMeta(job.origin).label}
+                            </span>
                           </div>
                           <div className="mt-0.5 font-mono text-[0.6875rem] text-[var(--uv-muted)]">
                             {JURISDICTION_LABELS[job.jurisdiction]}

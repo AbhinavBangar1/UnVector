@@ -43,6 +43,7 @@ import {
   extractTelemetryChips,
   formatTime,
   getJobStatusMeta,
+  getOriginMeta,
   shortHash,
 } from "../lib/format";
 
@@ -301,6 +302,7 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
           ? "border-[#BFDBFE] bg-[var(--uv-blue-tint)] text-[var(--uv-blue)]"
           : "border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[var(--uv-ink-soft)]",
       };
+  const originMeta = getOriginMeta(isPreviewMode ? "UI" : (snapshot?.job.origin ?? "UI"));
 
   const totalBarNodes = Math.max(activeNodes.length, 1);
   const clearedPct =
@@ -506,6 +508,12 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
                       <Copy className="h-3.5 w-3.5 text-[var(--uv-muted)]" />
                     )}
                   </button>
+
+                  <span
+                    className={`rounded-[5px] border px-2 py-0.5 font-mono text-[0.6875rem] font-medium ${originMeta.pillClass}`}
+                  >
+                    {originMeta.label}
+                  </span>
 
                   <span className="rounded-[5px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2 py-0.5 font-mono text-[0.6875rem] text-[var(--uv-ink-soft)]">
                     {IDENTIFIER_LABELS[activeIdentifierType]}

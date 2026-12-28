@@ -3,6 +3,7 @@ import type {
   ChaosProfile,
   ConnectorType,
   IdentifierType,
+  JobOrigin,
   JobState,
   Jurisdiction,
   PolicyAction,
@@ -155,6 +156,32 @@ export function getJobStatusMeta(state: JobState): {
         dotClass: "bg-[var(--uv-muted)]",
         pillClass:
           "border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[var(--uv-ink-soft)]",
+      };
+  }
+}
+
+export function getOriginMeta(origin: JobOrigin = "UI"): {
+  label: JobOrigin;
+  pillClass: string;
+} {
+  switch (origin) {
+    case "API":
+      return {
+        label: "API",
+        pillClass:
+          "border-[#BFDBFE] bg-[var(--uv-blue-tint)] text-[var(--uv-blue)]",
+      };
+    case "MCP":
+      return {
+        label: "MCP",
+        pillClass:
+          "border-[#A7F3D0] bg-[var(--uv-emerald-tint)] text-[var(--uv-emerald)]",
+      };
+    default:
+      return {
+        label: "UI",
+        pillClass:
+          "border-[var(--uv-border)] bg-[var(--uv-card)] text-[var(--uv-ink-soft)]",
       };
   }
 }

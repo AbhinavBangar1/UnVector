@@ -93,5 +93,63 @@ stateDiagram-v2
 ## Repository Structure
 
 - `packages/shared` — Shared TypeScript types, Zod handoff schemas, and deterministic state-machine transition guards.
-- `apps/api` — Node.js + Express.js + TypeScript orchestrator, dynamic connector adapters, cryptographic signer, PDF generator, and benchmark suite.
-- `apps/web` — React + TypeScript operator console (`Requests`, `History`, `Integrations`, `Audit & Tests`).
+- `apps/api` — Node.js + Express.js + TypeScript orchestrator, dynamic connector adapters, cryptographic signer, PDF generator, `/api/v1/erasure` endpoints, and benchmark suite.
+- `apps/web` — React 19 + TypeScript exception & audit console (`Requests`, `History`, `Integrations`, `Policy Rules`, `Signing Keys`, `Console`, `Docs`).
+- `mcp/server.ts` — Standalone stdio MCP server exposing 4 human-gated erasure tools (`unvector_scan_preview`, `unvector_request_erasure`, `unvector_get_job_status`, `unvector_verify_receipt`).
+
+---
+
+## API & MCP Usage
+
+All `/api/v1/erasure` endpoints require Bearer token authentication (`UNVECTOR_API_KEY`, seeded in `.env.example` as `uv_demo_live_key_2026`). Raw PII is hashed in RAM immediately and never logged or returned in responses.
+
+### 1. Public REST API (`curl`)
+
+```bash
+# Trigger an erasure request (supports optional Idempotency-Key & webhook_url)
+curl -X POST http://localhost:4000/api/v1/erasure \
+  -H "Authorization: Bearer uv_demo_live_key_2026" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: req-usr-00004-01" \
+  -d '{
+    "identifier_type": "EMAIL",
+    "identifier": "chidi.chevalier.4@proton.test",
+    "jurisdiction": "EU_GDPR",
+    "profile": "vector_residual_after_200"
+  }'
+
+# Poll live job status, blockers, and hash-chain integrity
+curl http://localhost:4000/api/v1/erasure/<job_id> \
+  -H "Authorization: Bearer uv_demo_live_key_2026"
+
+# Fetch signed Ed25519 receipt (returns 409 CERTIFICATE_LOCKED until DPO/quarantine blockers clear)
+curl http://localhost:4000/api/v1/erasure/<job_id>/receipt \
+  -H "Authorization: Bearer uv_demo_live_key_2026"
+```
+
+When `webhook_url` is provided, UnVector sends an HMAC-SHA256 signed POST (`X-UnVector-Signature: sha256=...`) when a job reaches `NEEDS_ACTION` or `COMPLETED`.
+
+### 2. Standalone MCP Server
+
+Start the stdio MCP server against a running UnVector API:
+
+```bash
+npm run mcp
+```
+
+Or register it in Claude Desktop / Cursor:
+
+```json
+{
+  "mcpServers": {
+    "unvector": {
+      "command": "npx",
+      "args": ["tsx", "mcp/server.ts"],
+      "env": {
+        "UNVECTOR_API_URL": "http://localhost:4000",
+        "UNVECTOR_API_KEY": "uv_demo_live_key_2026"
+      }
+    }
+  }
+}
+```

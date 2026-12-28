@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Plus } from "lucide-react";
 import { AppShell, type ShellCounts } from "../components/AppShell";
+import { api, type JobRecord } from "../lib/api";
+import { formatDateTime, shortHash } from "../lib/format";
 import {
   AGENT_ACTIVITY_SEED,
   API_KEYS_SEED,
@@ -13,7 +15,9 @@ import {
   REST_API_DAILY_SERIES_SEED,
   REST_API_METRICS_SEED,
   WEBHOOKS_SEED,
+  type AgentActivityEntry,
   type ApiKeyEntry,
+  type ApiRequestLogEntry,
   type ConsoleTabId,
   type DailySeriesPoint,
   type KpiMetric,
@@ -145,16 +149,90 @@ export function ConsolePage({ counts }: PageProps) {
     () => MCP_TOOL_PERMISSIONS_SEED
   );
   const [copiedConfig, setCopiedConfig] = useState(false);
+  const [liveJobs, setLiveJobs] = useState<JobRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listJobs()
+      .then((res) => {
+        if (active) setLiveJobs(res.jobs);
+      })
+      .catch(() => {
+        // Fallback to seed logs cleanly when API is offline.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentTabMeta =
     CONSOLE_TABS.find((t) => t.id === activeTab) ?? CONSOLE_TABS[0];
 
+  const mergedRequestLogs = useMemo<ApiRequestLogEntry[]>(() => {
+    const liveEntries: ApiRequestLogEntry[] = liveJobs
+      .filter((job) => job.origin === "API" || job.origin === "MCP")
+      .map((job) => {
+        const blocked =
+          job.state === "POLICY_GATED" || job.state === "QUARANTINED";
+        return {
+          id: `live-${job.id}`,
+          statusCode:
+            job.state === "CERTIFIED" ? 200 : blocked ? 409 : 202,
+          request: `POST /api/v1/erasure (${job.origin})`,
+          subjectHash: shortHash(job.subjectHash, 10, 4),
+          result:
+            job.state === "CERTIFIED"
+              ? "Certified empty · receipt signed"
+              : job.state === "POLICY_GATED"
+                ? "Blocked · awaiting DPO approval"
+                : job.state === "QUARANTINED"
+                  ? "Blocked · quarantine residual"
+                  : job.state,
+          when: formatDateTime(job.createdAt),
+          blocked,
+        };
+      });
+    return [...liveEntries, ...API_REQUEST_LOGS_SEED];
+  }, [liveJobs]);
+
+  const mergedAgentActivity = useMemo<AgentActivityEntry[]>(() => {
+    const liveMcpEntries: AgentActivityEntry[] = liveJobs
+      .filter((job) => job.origin === "MCP")
+      .map((job) => ({
+        id: `live-mcp-${job.id}`,
+        agent: "MCP Client",
+        tool:
+          job.state === "CERTIFIED"
+            ? "unvector_verify_receipt"
+            : "unvector_request_erasure",
+        outcome:
+          job.state === "CERTIFIED"
+            ? "Receipt verified"
+            : job.state === "POLICY_GATED"
+              ? "409 · Awaiting DPO"
+              : job.state === "QUARANTINED"
+                ? "409 · Residual detected"
+                : "Running",
+        tone:
+          job.state === "CERTIFIED"
+            ? "emerald"
+            : job.state === "QUARANTINED"
+              ? "red"
+              : job.state === "POLICY_GATED"
+                ? "amber"
+                : "blue",
+        when: formatDateTime(job.createdAt),
+      }));
+    return [...liveMcpEntries, ...AGENT_ACTIVITY_SEED];
+  }, [liveJobs]);
+
   const visibleRequestLogs = useMemo(
     () =>
       showBlockedOnly
-        ? API_REQUEST_LOGS_SEED.filter((r) => r.blocked)
-        : API_REQUEST_LOGS_SEED,
-    [showBlockedOnly]
+        ? mergedRequestLogs.filter((r) => r.blocked)
+        : mergedRequestLogs,
+    [mergedRequestLogs, showBlockedOnly]
   );
 
   const handleCreateKey = (e: React.FormEvent) => {
@@ -347,7 +425,7 @@ export function ConsolePage({ counts }: PageProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                    {AGENT_ACTIVITY_SEED.map((row) => (
+                    {mergedAgentActivity.map((row) => (
                       <tr key={row.id} className="hover:bg-[var(--uv-subtle)]/60">
                         <td className="px-5 py-3 text-[var(--uv-ink)]">{row.agent}</td>
                         <td className="px-4 py-3 font-mono text-[0.78125rem] text-[var(--uv-ink)]">

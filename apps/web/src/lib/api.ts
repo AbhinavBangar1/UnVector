@@ -6,6 +6,7 @@ import type {
   DagNode,
   IdentifierType,
   IntegrationInput,
+  JobOrigin,
   JobState,
   Jurisdiction,
   PolicyAction,
@@ -22,6 +23,7 @@ export interface JobRecord {
   identifierType: IdentifierType;
   jurisdiction: Jurisdiction;
   chaosProfile: ChaosProfile;
+  origin?: JobOrigin;
   state: JobState;
   discoveredCount: number;
   hitlApprovedByHash: string | null;
