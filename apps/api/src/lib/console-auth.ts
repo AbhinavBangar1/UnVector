@@ -2,6 +2,15 @@ import crypto from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env.js";
 
+export interface ConsoleAuthUser {
+  sub: string;
+  email?: string;
+}
+
+export type ConsoleAuthedRequest = Request & {
+  consoleUser?: ConsoleAuthUser;
+};
+
 interface JwtHeader {
   alg?: string;
   kid?: string;
@@ -141,5 +150,9 @@ export async function requireConsoleAuth(
     return;
   }
 
+  (req as ConsoleAuthedRequest).consoleUser = {
+    sub: payload.sub,
+    email: payload.email,
+  };
   next();
 }

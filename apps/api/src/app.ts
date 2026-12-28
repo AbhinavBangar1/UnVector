@@ -6,6 +6,11 @@ import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { PostgresLedgerStore, type LedgerStore } from "./engine/ledger-store.js";
 import { ErasureOrchestrator } from "./engine/orchestrator.js";
+import {
+  InMemoryWorkspaceStore,
+  PostgresWorkspaceStore,
+  type WorkspaceStore,
+} from "./engine/workspace-store.js";
 import { logger, redactPiiText } from "./lib/logger.js";
 import { requireConsoleAuth } from "./lib/console-auth.js";
 import { benchmarksRouter } from "./routes/benchmarks.js";
@@ -16,10 +21,12 @@ import { keysRouter } from "./routes/keys.js";
 import { policiesRouter } from "./routes/policies.js";
 import { createV1ErasureRouter } from "./routes/v1-erasure.js";
 import { createWebhooksRouter } from "./routes/webhooks.js";
+import { createWorkspacesRouter } from "./routes/workspaces.js";
 
 export interface AppDependencies {
   ledger?: LedgerStore;
   orchestrator?: ErasureOrchestrator;
+  workspaceStore?: WorkspaceStore;
 }
 
 export function createApp(deps: AppDependencies = {}) {
@@ -27,6 +34,9 @@ export function createApp(deps: AppDependencies = {}) {
   const ledger = deps.ledger ?? new PostgresLedgerStore();
   const orchestrator =
     deps.orchestrator ?? new ErasureOrchestrator({ ledger });
+  const workspaceStore =
+    deps.workspaceStore ??
+    (env.DATABASE_URL ? new PostgresWorkspaceStore() : new InMemoryWorkspaceStore());
 
   app.use(helmet());
   app.use(
@@ -70,6 +80,7 @@ export function createApp(deps: AppDependencies = {}) {
   app.use("/api/policies", requireConsoleAuth, policiesRouter);
   app.use("/api/keys", requireConsoleAuth, keysRouter);
   app.use("/api/developers", requireConsoleAuth, createDevelopersRouter(ledger));
+  app.use("/api/workspaces", createWorkspacesRouter(workspaceStore));
   app.use("/api/webhooks", requireConsoleAuth, createWebhooksRouter(ledger));
   app.use("/api/benchmarks", requireConsoleAuth, benchmarksRouter);
 
