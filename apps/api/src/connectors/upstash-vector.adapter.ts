@@ -30,7 +30,8 @@ export interface VectorClient {
 
 function createUpstashClient(integration: DecryptedIntegration): VectorClient {
   const url = integration.endpoint ?? integration.credentials.url ?? "";
-  const token = integration.credentials.token ?? "";
+  const token =
+    integration.credentials.token ?? integration.credentials.apiKey ?? "";
   if (!url || !token) {
     throw new Error("Upstash Vector integration missing endpoint URL or token");
   }

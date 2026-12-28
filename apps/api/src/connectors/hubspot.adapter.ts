@@ -35,7 +35,10 @@ export class HubSpotAdapter implements ConnectorAdapter {
 
   private getConfig(integration: DecryptedIntegration) {
     const token =
-      integration.credentials.accessToken ?? integration.credentials.token ?? "";
+      integration.credentials.accessToken ??
+      integration.credentials.token ??
+      integration.credentials.apiKey ??
+      "";
     if (!token) {
       throw new Error("HubSpot integration missing accessToken");
     }
