@@ -88,8 +88,8 @@ export function AuthPage({ mode }: AuthPageProps) {
       setError("Enter a workspace name.");
       return;
     }
-    if (!isLogin && password.length < 12) {
-      setError("Password must be at least 12 characters.");
+    if (!isLogin && password.length < 6) {
+      setError("Password must be at least 6 characters.");
       return;
     }
     if (isLogin && !password) {
@@ -267,7 +267,7 @@ export function AuthPage({ mode }: AuthPageProps) {
               autoComplete={isLogin ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={isLogin ? "••••••••••••" : "Minimum 12 characters"}
+              placeholder={isLogin ? "••••••••••••" : "Minimum 6 characters"}
               className="mt-1.5 h-[40px] w-full rounded-[8px] border border-[#D1D5DB] bg-white px-3 text-[13px] text-[#0B0F17] placeholder:text-[#9CA3AF] focus:border-[#0B0F17] focus:outline-none"
             />
           </div>

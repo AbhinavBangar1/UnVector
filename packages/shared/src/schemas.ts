@@ -198,3 +198,59 @@ export const BenchmarkScenarioResultSchema = z.object({
   notes: z.string(),
 });
 export type BenchmarkScenarioResult = z.infer<typeof BenchmarkScenarioResultSchema>;
+
+export const WorkspaceRoleSchema = z.enum(["OWNER", "ADMIN", "DPO", "AUDITOR"]);
+export type WorkspaceRole = z.infer<typeof WorkspaceRoleSchema>;
+
+export const WorkspaceRecordSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(120),
+  slug: z.string().min(1).max(120),
+  allowedDomain: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type WorkspaceRecord = z.infer<typeof WorkspaceRecordSchema>;
+
+export const WorkspaceMemberSchema = z.object({
+  workspaceId: z.string(),
+  userId: z.string(),
+  email: z.string().email(),
+  fullName: z.string().min(1).max(120),
+  role: WorkspaceRoleSchema,
+  joinedAt: z.string(),
+});
+export type WorkspaceMember = z.infer<typeof WorkspaceMemberSchema>;
+
+export const WorkspaceInviteSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  email: z.string().email(),
+  role: WorkspaceRoleSchema,
+  token: z.string(),
+  invitedByEmail: z.string().email(),
+  expiresAt: z.string(),
+  acceptedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type WorkspaceInvite = z.infer<typeof WorkspaceInviteSchema>;
+
+export const BootstrapWorkspaceSchema = z.object({
+  workspaceName: z.string().trim().min(1).max(120).optional(),
+  fullName: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email().optional(),
+  inviteToken: z.string().trim().min(8).max(128).optional(),
+});
+
+export const CreateWorkspaceInviteSchema = z.object({
+  email: z.string().trim().email(),
+  role: WorkspaceRoleSchema.default("DPO"),
+});
+
+export const UpdateWorkspaceSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  allowedDomain: z.string().trim().max(120).nullable().optional(),
+});
+
+export const UpdateMemberRoleSchema = z.object({
+  role: WorkspaceRoleSchema,
+});
