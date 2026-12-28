@@ -17,6 +17,7 @@ interface ConnectorLogoProps {
 export function ConnectorLogo({ type, size = 22 }: ConnectorLogoProps) {
   switch (type) {
     case "POSTGRES":
+    case "SUPABASE_STORAGE":
       return (
         <img
           src={supabaseLogo}

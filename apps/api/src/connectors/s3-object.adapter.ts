@@ -71,6 +71,113 @@ function createS3ClientWrapper(integration: DecryptedIntegration): ObjectStoreCl
   };
 }
 
+function createSupabaseStorageClientWrapper(
+  integration: DecryptedIntegration
+): ObjectStoreClient {
+  const bucket =
+    integration.credentials.bucket ??
+    String(integration.metadata?.bucket ?? "unvector-attachments");
+  const supabaseUrl = (
+    integration.endpoint ||
+    integration.credentials.supabaseUrl ||
+    ""
+  ).replace(/\/$/, "");
+  const serviceRoleKey =
+    integration.credentials.serviceRoleKey ??
+    integration.credentials.apiKey ??
+    "";
+
+  if (!bucket || !supabaseUrl || !serviceRoleKey) {
+    throw new Error(
+      "SUPABASE_STORAGE missing Project URL, bucket, or serviceRoleKey"
+    );
+  }
+
+  const authHeaders = {
+    apikey: serviceRoleKey,
+    Authorization: `Bearer ${serviceRoleKey}`,
+  };
+
+  async function listFolder(prefix: string): Promise<string[]> {
+    const cleanPrefix = prefix.replace(/^\/+|\/+$/g, "");
+    const res = await fetch(
+      `${supabaseUrl}/storage/v1/object/list/${encodeURIComponent(bucket)}`,
+      {
+        method: "POST",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prefix: cleanPrefix,
+          limit: 1000,
+          offset: 0,
+        }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(`Supabase Storage list failed (${res.status})`);
+    }
+    const entries = (await res.json()) as Array<{
+      name: string;
+      id: string | null;
+    }>;
+    const keys: string[] = [];
+    for (const entry of entries) {
+      const fullPath = cleanPrefix ? `${cleanPrefix}/${entry.name}` : entry.name;
+      if (entry.id === null) {
+        const nested = await listFolder(fullPath);
+        keys.push(...nested);
+      } else {
+        keys.push(fullPath);
+      }
+    }
+    return keys;
+  }
+
+  return {
+    listKeys: (prefix: string) => listFolder(prefix),
+    async getText(key: string) {
+      const cleanKey = key.replace(/^\/+/, "");
+      const res = await fetch(
+        `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${cleanKey}`,
+        { headers: authHeaders }
+      );
+      if (!res.ok) return "";
+      return await res.text();
+    },
+    async putText(key: string, body: string, contentType = "application/json") {
+      const cleanKey = key.replace(/^\/+/, "");
+      const res = await fetch(
+        `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${cleanKey}`,
+        {
+          method: "POST",
+          headers: {
+            ...authHeaders,
+            "Content-Type": contentType,
+            "x-upsert": "true",
+          },
+          body,
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Supabase Storage upload failed (${res.status})`);
+      }
+    },
+    async deleteKey(key: string) {
+      const cleanKey = key.replace(/^\/+/, "");
+      const res = await fetch(
+        `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}`,
+        {
+          method: "DELETE",
+          headers: { ...authHeaders, "Content-Type": "application/json" },
+          body: JSON.stringify({ prefixes: [cleanKey] }),
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Supabase Storage delete failed (${res.status})`);
+      }
+    },
+  };
+}
+
 function getSearchNeedles(handles: SubjectHandles): string[] {
   return Array.from(
     new Set(
@@ -92,12 +199,22 @@ function lineMatchesSubject(line: string, needles: string[]): boolean {
 
 export class S3ObjectAdapter implements ConnectorAdapter {
   constructor(
-    public readonly connectorType: Extract<ConnectorType, "R2_LOGS" | "AWS_S3">,
+    public readonly connectorType: Extract<
+      ConnectorType,
+      "R2_LOGS" | "AWS_S3" | "SUPABASE_STORAGE"
+    >,
     private readonly injectedClient?: ObjectStoreClient
   ) {}
 
   private getClient(integration: DecryptedIntegration): ObjectStoreClient {
-    return this.injectedClient ?? createS3ClientWrapper(integration);
+    if (this.injectedClient) return this.injectedClient;
+    if (
+      integration.connectorType === "SUPABASE_STORAGE" &&
+      !integration.credentials.accessKeyId
+    ) {
+      return createSupabaseStorageClientWrapper(integration);
+    }
+    return createS3ClientWrapper(integration);
   }
 
   async discover(

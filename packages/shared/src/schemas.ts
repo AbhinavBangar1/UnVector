@@ -19,6 +19,7 @@ export const ConnectorTypeSchema = z.enum([
   "STRIPE",
   "POSTHOG",
   "AWS_S3",
+  "SUPABASE_STORAGE",
   "CUSTOM_WEBHOOK",
 ]);
 export type ConnectorType = z.infer<typeof ConnectorTypeSchema>;

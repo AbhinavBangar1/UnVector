@@ -289,6 +289,18 @@ function createScenarioHarness(scenario: ChaosProfile) {
         };
       },
     },
+    SUPABASE_STORAGE: {
+      connectorType: "SUPABASE_STORAGE",
+      async discover() {
+        return [];
+      },
+      async executeMutation() {
+        return { mutatedCount: 0, actionApplied: "ERASE", summary: "Noop" };
+      },
+      async verifyAbsent() {
+        return { verifiedEmpty: true, residualCount: 0, diagnosticSummary: "clean" };
+      },
+    },
     CUSTOM_WEBHOOK: {
       connectorType: "CUSTOM_WEBHOOK",
       async discover() {

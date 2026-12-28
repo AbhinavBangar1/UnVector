@@ -23,7 +23,10 @@ async function withTargetPool<T>(
   fn: (pool: QueryablePool) => Promise<T>
 ): Promise<T> {
   const connStr =
-    integration.credentials.connectionString ?? integration.endpoint ?? "";
+    integration.credentials.connectionString ??
+    integration.credentials.apiKey ??
+    integration.endpoint ??
+    "";
   if (!connStr || connStr === "primary") {
     return fn(getPool());
   }

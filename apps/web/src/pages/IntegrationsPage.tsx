@@ -22,6 +22,7 @@ const MINIMAL_BRAND_NAMES: Partial<Record<ConnectorType, string>> = {
   STRIPE: "Stripe",
   POSTHOG: "PostHog",
   AWS_S3: "Amazon S3",
+  SUPABASE_STORAGE: "Supabase Storage",
 };
 
 const FALLBACK_ROWS: PublicIntegration[] = [

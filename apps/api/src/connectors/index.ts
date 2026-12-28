@@ -14,6 +14,7 @@ const ADAPTER_MAP: Record<ConnectorType, ConnectorAdapter> = {
   HUBSPOT_CRM: new HubSpotAdapter(),
   R2_LOGS: new S3ObjectAdapter("R2_LOGS"),
   AWS_S3: new S3ObjectAdapter("AWS_S3"),
+  SUPABASE_STORAGE: new S3ObjectAdapter("SUPABASE_STORAGE"),
   STRIPE: new StripeAdapter(),
   POSTHOG: new PostHogAdapter(),
   CUSTOM_WEBHOOK: new WebhookAdapter(),

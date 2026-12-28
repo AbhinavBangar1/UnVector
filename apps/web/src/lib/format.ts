@@ -98,6 +98,7 @@ export const CONNECTOR_LABELS: Record<ConnectorType, string> = {
   STRIPE: "Stripe Billing & Disputes",
   POSTHOG: "PostHog Product Analytics",
   AWS_S3: "AWS S3 Evidence Bucket",
+  SUPABASE_STORAGE: "Supabase Storage Bucket",
   CUSTOM_WEBHOOK: "Custom Webhook Target",
 };
 

@@ -42,7 +42,10 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
     switch (input.connectorType) {
       case "POSTGRES": {
         const connectionString =
-          input.credentials.connectionString ?? input.endpoint ?? "";
+          input.credentials.connectionString ??
+          input.credentials.apiKey ??
+          input.endpoint ??
+          "";
         if (!connectionString) {
           return {
             ok: false,
@@ -72,7 +75,7 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
 
       case "UPSTASH_VECTOR": {
         const url = input.endpoint ?? input.credentials.url ?? "";
-        const token = input.credentials.token ?? "";
+        const token = input.credentials.token ?? input.credentials.apiKey ?? "";
         if (!url || !token) {
           return {
             ok: false,
@@ -90,7 +93,11 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
       }
 
       case "HUBSPOT_CRM": {
-        const token = input.credentials.accessToken ?? input.credentials.token ?? "";
+        const token =
+          input.credentials.accessToken ??
+          input.credentials.token ??
+          input.credentials.apiKey ??
+          "";
         if (!token) {
           return {
             ok: false,
@@ -141,6 +148,59 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
         };
       }
 
+      case "SUPABASE_STORAGE": {
+        const bucket =
+          input.credentials.bucket ??
+          String(input.metadata?.bucket ?? "unvector-attachments");
+        if (input.credentials.accessKeyId && input.credentials.secretAccessKey) {
+          const client = new S3Client({
+            region: input.credentials.region ?? "auto",
+            endpoint: input.endpoint ?? undefined,
+            credentials: {
+              accessKeyId: input.credentials.accessKeyId,
+              secretAccessKey: input.credentials.secretAccessKey,
+            },
+            forcePathStyle: Boolean(input.endpoint),
+          });
+          await client.send(new HeadBucketCommand({ Bucket: bucket }));
+          return {
+            ok: true,
+            latencyMs: Date.now() - start,
+            detail: `Supabase Storage S3 bucket '${bucket}' reachable`,
+          };
+        }
+        const supabaseUrl = (
+          input.endpoint ||
+          input.credentials.supabaseUrl ||
+          ""
+        ).replace(/\/$/, "");
+        const serviceRoleKey =
+          input.credentials.serviceRoleKey ?? input.credentials.apiKey ?? "";
+        if (!supabaseUrl || !serviceRoleKey || !bucket) {
+          return {
+            ok: false,
+            latencyMs: Date.now() - start,
+            detail: "Missing Supabase Project URL, bucket, or serviceRoleKey",
+          };
+        }
+        const res = await fetchWithTimeout(
+          `${supabaseUrl}/storage/v1/bucket/${encodeURIComponent(bucket)}`,
+          {
+            headers: {
+              apikey: serviceRoleKey,
+              Authorization: `Bearer ${serviceRoleKey}`,
+            },
+          }
+        );
+        return {
+          ok: res.ok,
+          latencyMs: Date.now() - start,
+          detail: res.ok
+            ? `Supabase Storage bucket '${bucket}' reachable`
+            : `Supabase Storage responded HTTP ${res.status}`,
+        };
+      }
+
       case "STRIPE": {
         const apiKey = input.credentials.secretKey ?? input.credentials.apiKey ?? "";
         if (!apiKey) {
@@ -166,6 +226,7 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
       case "POSTHOG": {
         const apiKey = input.credentials.apiKey ?? input.credentials.personalApiKey ?? "";
         const host = (input.endpoint || "https://us.posthog.com").replace(/\/$/, "");
+        const projectId = String(input.metadata?.projectId || "@current");
         if (!apiKey) {
           return {
             ok: false,
@@ -173,9 +234,10 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
             detail: "Missing PostHog apiKey",
           };
         }
-        const res = await fetchWithTimeout(`${host}/api/projects/@current/`, {
-          headers: { Authorization: `Bearer ${apiKey}` },
-        });
+        const res = await fetchWithTimeout(
+          `${host}/api/projects/${encodeURIComponent(projectId)}/`,
+          { headers: { Authorization: `Bearer ${apiKey}` } }
+        );
         return {
           ok: res.ok,
           latencyMs: Date.now() - start,
@@ -194,8 +256,9 @@ export async function probeConnector(input: ProbeInput): Promise<ProbeResult> {
           };
         }
         const headers: Record<string, string> = {};
-        if (input.credentials.bearerToken) {
-          headers.Authorization = `Bearer ${input.credentials.bearerToken}`;
+        const token = input.credentials.bearerToken ?? input.credentials.apiKey;
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
         }
         const res = await fetchWithTimeout(input.endpoint, {
           method: "HEAD",

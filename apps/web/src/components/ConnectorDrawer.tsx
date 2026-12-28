@@ -17,11 +17,12 @@ interface ConnectorDrawerProps {
 
 const CONNECTOR_TYPE_OPTIONS: Array<{ value: ConnectorType; label: string }> = [
   { value: "POSTGRES", label: "Supabase / PostgreSQL" },
+  { value: "SUPABASE_STORAGE", label: "Supabase Storage Bucket" },
   { value: "UPSTASH_VECTOR", label: "Upstash Vector" },
   { value: "HUBSPOT_CRM", label: "HubSpot CRM" },
-  { value: "R2_LOGS", label: "Cloudflare R2" },
   { value: "STRIPE", label: "Stripe" },
   { value: "POSTHOG", label: "PostHog" },
+  { value: "R2_LOGS", label: "Cloudflare R2" },
   { value: "AWS_S3", label: "Amazon S3" },
   { value: "CUSTOM_WEBHOOK", label: "Custom Webhook" },
 ];
@@ -36,6 +37,11 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
   const [lookupKey, setLookupKey] = useState("subject_hash");
   const [defaultPolicy, setDefaultPolicy] = useState<PolicyAction>("ERASE");
   const [apiToken, setApiToken] = useState("");
+  const [bucket, setBucket] = useState("");
+  const [region, setRegion] = useState("");
+  const [accessKeyId, setAccessKeyId] = useState("");
+  const [secretAccessKey, setSecretAccessKey] = useState("");
+  const [projectId, setProjectId] = useState("");
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -50,6 +56,8 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
     setError(null);
     setTestResult(null);
     setApiToken("");
+    setAccessKeyId("");
+    setSecretAccessKey("");
     if (mode?.kind === "edit") {
       const i = mode.integration;
       setName(i.name);
@@ -57,12 +65,18 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
       setEndpoint(i.endpoint ?? "");
       setLookupKey(i.lookupKey);
       setDefaultPolicy(i.defaultPolicy);
+      setBucket(String(i.metadata?.bucket ?? (i.connectorType === "SUPABASE_STORAGE" ? "unvector-attachments" : "")));
+      setRegion(String(i.metadata?.region ?? (i.connectorType === "R2_LOGS" ? "auto" : "us-east-1")));
+      setProjectId(String(i.metadata?.projectId ?? ""));
     } else if (mode?.kind === "create") {
       setName("");
-      setConnectorType("CUSTOM_WEBHOOK");
+      setConnectorType("POSTGRES");
       setEndpoint("");
       setLookupKey("subject_hash");
       setDefaultPolicy("ERASE");
+      setBucket("");
+      setRegion("us-east-1");
+      setProjectId("");
     }
   }, [mode]);
 
@@ -92,6 +106,15 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
     }
   };
 
+  const isS3Family = connectorType === "R2_LOGS" || connectorType === "AWS_S3";
+  const showEndpoint =
+    connectorType === "UPSTASH_VECTOR" ||
+    connectorType === "POSTHOG" ||
+    connectorType === "SUPABASE_STORAGE" ||
+    connectorType === "R2_LOGS" ||
+    connectorType === "AWS_S3" ||
+    connectorType === "CUSTOM_WEBHOOK";
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -100,12 +123,55 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
       const nextMetadata: Record<string, unknown> = {
         ...(current?.metadata ?? {}),
       };
-      const credentials = apiToken.trim() ? { apiKey: apiToken.trim() } : undefined;
+      if (connectorType === "POSTHOG" && projectId.trim()) {
+        nextMetadata.projectId = projectId.trim();
+      }
+      if (isS3Family || connectorType === "SUPABASE_STORAGE") {
+        if (bucket.trim()) nextMetadata.bucket = bucket.trim();
+        if (isS3Family && region.trim()) nextMetadata.region = region.trim();
+      }
+
+      let credentials: Record<string, string> | undefined;
+      if (isS3Family) {
+        if (accessKeyId.trim() || secretAccessKey.trim() || bucket.trim()) {
+          const nextCreds: Record<string, string> = {};
+          if (accessKeyId.trim()) nextCreds.accessKeyId = accessKeyId.trim();
+          if (secretAccessKey.trim()) nextCreds.secretAccessKey = secretAccessKey.trim();
+          if (bucket.trim()) nextCreds.bucket = bucket.trim();
+          if (region.trim()) nextCreds.region = region.trim();
+          if (Object.keys(nextCreds).length > 0) credentials = nextCreds;
+        }
+      } else if (apiToken.trim()) {
+        switch (connectorType) {
+          case "POSTGRES":
+            credentials = { connectionString: apiToken.trim() };
+            break;
+          case "UPSTASH_VECTOR":
+            credentials = { token: apiToken.trim() };
+            break;
+          case "HUBSPOT_CRM":
+            credentials = { accessToken: apiToken.trim() };
+            break;
+          case "STRIPE":
+            credentials = { secretKey: apiToken.trim() };
+            break;
+          case "SUPABASE_STORAGE":
+            credentials = { serviceRoleKey: apiToken.trim() };
+            break;
+          case "CUSTOM_WEBHOOK":
+            credentials = { bearerToken: apiToken.trim() };
+            break;
+          default:
+            credentials = { apiKey: apiToken.trim() };
+        }
+      }
+
+      const resolvedEndpoint = showEndpoint ? endpoint.trim() || undefined : undefined;
 
       if (isEdit && current && !current.id.startsWith("template-")) {
         await api.updateIntegration(current.id, {
           name: name.trim() || current.name,
-          endpoint: endpoint.trim() || undefined,
+          endpoint: resolvedEndpoint,
           lookupKey: lookupKey.trim() || "subject_hash",
           defaultPolicy,
           status: "CONNECTED",
@@ -121,7 +187,7 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
         await api.createIntegration({
           name: name.trim(),
           connectorType,
-          endpoint: endpoint.trim() || undefined,
+          endpoint: resolvedEndpoint,
           lookupKey: lookupKey.trim() || "subject_hash",
           defaultPolicy,
           credentials: credentials ?? {},
@@ -178,7 +244,12 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
         </div>
 
         {/* Form Body */}
-        <form id="connector-form" onSubmit={handleSubmit} className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <form
+          id="connector-form"
+          autoComplete="off"
+          onSubmit={handleSubmit}
+          className="flex-1 space-y-5 overflow-y-auto px-6 py-5"
+        >
           {isEdit && current && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5">
               <div>
@@ -267,47 +338,148 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
             <input
               id="conn-name"
               type="text"
+              autoComplete="off"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Production Postgres"
+              placeholder="e.g. Production Supabase"
               className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="conn-endpoint"
-              className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
-            >
-              Endpoint / Resource URI
-            </label>
-            <input
-              id="conn-endpoint"
-              type="text"
-              value={endpoint}
-              onChange={(e) => setEndpoint(e.target.value)}
-              placeholder="https://api.service.com/v1"
-              className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {showEndpoint && (
             <div>
               <label
-                htmlFor="conn-lookup"
+                htmlFor="conn-endpoint"
                 className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
               >
-                Lookup Key
+                {connectorType === "UPSTASH_VECTOR"
+                  ? "Vector REST URL"
+                  : connectorType === "POSTHOG"
+                    ? "PostHog Host URL"
+                    : connectorType === "SUPABASE_STORAGE"
+                      ? "Supabase Project URL"
+                      : connectorType === "R2_LOGS"
+                        ? "R2 S3 Endpoint URL"
+                        : connectorType === "AWS_S3"
+                          ? "Custom S3 Endpoint (optional)"
+                          : "Webhook Endpoint URL"}
               </label>
               <input
-                id="conn-lookup"
+                id="conn-endpoint"
                 type="text"
-                value={lookupKey}
-                onChange={(e) => setLookupKey(e.target.value)}
-                placeholder="subject_hash"
+                autoComplete="off"
+                value={endpoint}
+                onChange={(e) => setEndpoint(e.target.value)}
+                placeholder={
+                  connectorType === "UPSTASH_VECTOR"
+                    ? "https://your-index.upstash.io"
+                    : connectorType === "POSTHOG"
+                      ? "https://us.posthog.com"
+                      : connectorType === "SUPABASE_STORAGE"
+                        ? "https://your-ref.supabase.co"
+                        : connectorType === "R2_LOGS"
+                          ? "https://<account-id>.r2.cloudflarestorage.com"
+                          : connectorType === "AWS_S3"
+                            ? "Leave blank for standard AWS S3"
+                            : "https://api.your-app.com/privacy/erasure"
+                }
                 className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
               />
             </div>
+          )}
+
+          {(isS3Family || connectorType === "SUPABASE_STORAGE") && (
+            <div className={isS3Family ? "grid grid-cols-1 gap-3 sm:grid-cols-2" : ""}>
+              <div>
+                <label
+                  htmlFor="conn-bucket"
+                  className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
+                >
+                  Bucket Name
+                </label>
+                <input
+                  id="conn-bucket"
+                  type="text"
+                  autoComplete="off"
+                  value={bucket}
+                  onChange={(e) => setBucket(e.target.value)}
+                  placeholder={
+                    connectorType === "SUPABASE_STORAGE"
+                      ? "unvector-attachments"
+                      : "my-bucket"
+                  }
+                  className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+              </div>
+
+              {isS3Family && (
+                <div>
+                  <label
+                    htmlFor="conn-region"
+                    className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
+                  >
+                    Region
+                  </label>
+                  <input
+                    id="conn-region"
+                    type="text"
+                    autoComplete="off"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    placeholder={connectorType === "R2_LOGS" ? "auto" : "us-east-1"}
+                    className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {connectorType === "POSTHOG" && (
+            <div>
+              <label
+                htmlFor="conn-project-id"
+                className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
+              >
+                Project ID
+              </label>
+              <input
+                id="conn-project-id"
+                type="text"
+                autoComplete="off"
+                value={projectId}
+                onChange={(e) => setProjectId(e.target.value)}
+                placeholder="@current or numeric project ID"
+                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+              />
+            </div>
+          )}
+
+          <div
+            className={
+              connectorType === "CUSTOM_WEBHOOK"
+                ? "grid grid-cols-1 gap-3 sm:grid-cols-2"
+                : ""
+            }
+          >
+            {connectorType === "CUSTOM_WEBHOOK" && (
+              <div>
+                <label
+                  htmlFor="conn-lookup"
+                  className="mb-1.5 block text-[0.8125rem] font-medium text-[var(--uv-ink)]"
+                >
+                  Lookup Key
+                </label>
+                <input
+                  id="conn-lookup"
+                  type="text"
+                  autoComplete="off"
+                  value={lookupKey}
+                  onChange={(e) => setLookupKey(e.target.value)}
+                  placeholder="email or user_id"
+                  className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+              </div>
+            )}
 
             <div>
               <label
@@ -337,18 +509,61 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
             <p className="mt-1 text-[0.75rem] text-[var(--uv-muted)]">
               {current?.credentialKeys.length
                 ? `Stored keys: ${current.credentialKeys.join(", ")} (never returned in plaintext).`
-                : "Enter an API key or secret token to store encrypted at rest."}
+                : connectorType === "POSTGRES"
+                  ? "Paste your PostgreSQL connection string (stored encrypted at rest)."
+                  : "Credentials are encrypted at rest before saving."}
             </p>
-            <input
-              type="password"
-              value={apiToken}
-              onChange={(e) => setApiToken(e.target.value)}
-              placeholder={
-                isEdit ? "Leave blank to keep existing credentials" : "Enter API token or secret"
-              }
-              aria-label="API token or secret"
-              className="mt-2.5 h-[38px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
-            />
+
+            {isS3Family ? (
+              <div className="mt-2.5 space-y-2.5">
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={accessKeyId}
+                  onChange={(e) => setAccessKeyId(e.target.value)}
+                  placeholder={isEdit ? "Access Key ID (leave blank to keep)" : "Access Key ID"}
+                  aria-label="Access Key ID"
+                  className="h-[38px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={secretAccessKey}
+                  onChange={(e) => setSecretAccessKey(e.target.value)}
+                  placeholder={
+                    isEdit ? "Secret Access Key (leave blank to keep)" : "Secret Access Key"
+                  }
+                  aria-label="Secret Access Key"
+                  className="h-[38px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+              </div>
+            ) : (
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={apiToken}
+                onChange={(e) => setApiToken(e.target.value)}
+                placeholder={
+                  isEdit
+                    ? "Leave blank to keep existing credentials"
+                    : connectorType === "POSTGRES"
+                      ? "postgresql://postgres:password@host:5432/postgres"
+                      : connectorType === "UPSTASH_VECTOR"
+                        ? "Upstash REST Token"
+                        : connectorType === "HUBSPOT_CRM"
+                          ? "pat-na1-... (Private App Access Token)"
+                          : connectorType === "STRIPE"
+                            ? "sk_test_... or rk_live_..."
+                            : connectorType === "POSTHOG"
+                              ? "phx_... (Personal API Key)"
+                              : connectorType === "SUPABASE_STORAGE"
+                                ? "Service Role Key (eyJ... or sb_secret_...)"
+                                : "Bearer token or secret"
+                }
+                aria-label="API token or secret"
+                className="mt-2.5 h-[38px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+              />
+            )}
           </div>
 
           {error && (
