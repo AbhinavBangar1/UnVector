@@ -187,11 +187,16 @@ export function IntegrationsPage({ counts }: PageProps) {
   }, [loadIntegrations]);
 
   const handleToggle = async (item: PublicIntegration) => {
-    const nextStatus = item.status === "DISABLED" ? "CONNECTED" : "DISABLED";
-    if (usingFallback) {
+    // Turning ON always opens Configure first; toggle stays OFF unless saved.
+    if (item.status === "DISABLED") {
+      setDrawerMode({ kind: "edit", integration: item });
+      return;
+    }
+
+    if (usingFallback || item.id.startsWith("template-")) {
       setIntegrations((prev) =>
         prev.map((row) =>
-          row.id === item.id ? { ...row, status: nextStatus } : row
+          row.id === item.id ? { ...row, status: "DISABLED" } : row
         )
       );
       return;
@@ -200,24 +205,10 @@ export function IntegrationsPage({ counts }: PageProps) {
     setTogglingId(item.id);
     setError(null);
     try {
-      if (item.id.startsWith("template-")) {
-        const res = await api.createIntegration({
-          name: item.name,
-          connectorType: item.connectorType,
-          lookupKey: item.lookupKey,
-          defaultPolicy: item.defaultPolicy,
-          credentials: {},
-          metadata: item.metadata,
-        });
-        setIntegrations((prev) =>
-          prev.map((row) => (row.id === item.id ? res.integration : row))
-        );
-      } else {
-        const res = await api.updateIntegration(item.id, { status: nextStatus });
-        setIntegrations((prev) =>
-          prev.map((row) => (row.id === item.id ? res.integration : row))
-        );
-      }
+      const res = await api.updateIntegration(item.id, { status: "DISABLED" });
+      setIntegrations((prev) =>
+        prev.map((row) => (row.id === item.id ? res.integration : row))
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update connector state");
     } finally {

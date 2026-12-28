@@ -115,6 +115,7 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
           endpoint: endpoint.trim() || undefined,
           lookupKey: lookupKey.trim() || "subject_hash",
           defaultPolicy,
+          status: "CONNECTED",
           metadata: nextMetadata,
           ...(credentials ? { credentials } : {}),
         });

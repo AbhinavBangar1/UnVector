@@ -1,47 +1,37 @@
 import type { ConnectorType } from "@unvector/shared";
 import { Webhook } from "lucide-react";
+import cloudflareLogo from "../off-logo/cloudflare.png";
+import supabaseLogo from "../off-logo/supabase.png";
+import upstashLogo from "../off-logo/upstash.png";
 
 interface ConnectorLogoProps {
   type: ConnectorType;
   size?: number;
 }
 
-/** Official-style brand SVG marks for all 7 built-in connectors + custom webhook */
+/** Official brand logos from src/off-logo + SVG marks */
 export function ConnectorLogo({ type, size = 22 }: ConnectorLogoProps) {
   switch (type) {
     case "POSTGRES":
-      // Supabase official geometric lightning prism
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M13.68 20.66C13.17 21.3 12.14 20.95 12.12 20.13L11.94 13.06H19.65C20.66 13.06 21.23 14.22 20.6 15.01L13.68 20.66Z"
-            fill="#3ECF8E"
-          />
-          <path
-            d="M10.32 3.34C10.83 2.7 11.86 3.05 11.88 3.87L12.06 10.94H4.35C3.34 10.94 2.77 9.78 3.4 8.99L10.32 3.34Z"
-            fill="#249361"
-          />
-        </svg>
+        <img
+          src={supabaseLogo}
+          alt=""
+          width={size}
+          height={size}
+          className="shrink-0 object-contain"
+        />
       );
 
     case "UPSTASH_VECTOR":
-      // Upstash emerald geometric spiral/arc waves mark
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M4 16.5C4 11.8 7.8 8 12.5 8C16.4 8 19.6 10.6 20.6 14.2"
-            stroke="#00E9A3"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <path
-            d="M7.6 16.5C7.6 13.8 9.8 11.6 12.5 11.6C14.7 11.6 16.6 13.1 17.2 15.1"
-            stroke="#10B981"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          <circle cx="12.5" cy="16.5" r="2.2" fill="#059669" />
-        </svg>
+        <img
+          src={upstashLogo}
+          alt=""
+          width={size}
+          height={size}
+          className="shrink-0 object-contain"
+        />
       );
 
     case "HUBSPOT_CRM":
@@ -56,15 +46,14 @@ export function ConnectorLogo({ type, size = 22 }: ConnectorLogoProps) {
       );
 
     case "R2_LOGS":
-      // Cloudflare orange cloud & rays mark
       return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M17.2 17.4H6.3C4.48 17.4 3 15.93 3 14.11C3 12.43 4.25 11.05 5.88 10.85C6.45 7.98 8.98 5.8 12.02 5.8C15.22 5.8 17.85 8.21 18.23 11.31C19.83 11.58 21.05 12.97 21.05 14.64C21.05 16.17 19.33 17.4 17.2 17.4Z"
-            fill="#F6821F"
-          />
-          <path d="M18.6 17.4H21.4L20.1 14.4L18.6 17.4Z" fill="#FBAD41" />
-        </svg>
+        <img
+          src={cloudflareLogo}
+          alt=""
+          width={size}
+          height={size}
+          className="shrink-0 object-contain"
+        />
       );
 
     case "STRIPE":
