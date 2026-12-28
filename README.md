@@ -9,55 +9,57 @@ UnVector enables organizations to connect their own data infrastructure—relati
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    subgraph Console["React + TypeScript Console (Vercel)"]
-        UI_REQ["Requests (Intake, Log & Report)"]
-        UI_HIST["History (Past Jobs & PDFs)"]
-        UI_INT["Integrations (Connect Data Sources)"]
-        UI_AUD["Audit & Tests (Benchmarks & Verifier)"]
+flowchart TB
+    subgraph Clients["1. Entry Surfaces & Auth"]
+        direction LR
+        UI["React 19 Exception & Audit Console\nRequests · History · Integrations · Governance · Console · Docs"]
+        REST["Product Backends\nREST API (/api/v1/erasure · Bearer Key)"]
+        MCP["AI Agents (MCP Server)\nmcp/server.ts (4 Human-Gated Tools)"]
+        AUTH["Supabase Auth\nEmail · OAuth · Enterprise SSO (JWT)"]
     end
 
-    subgraph API["Express.js + TypeScript Orchestrator (Render)"]
-        ING["1. Ingestion & Identity Resolver\nHMAC-SHA256 subject_hash (RAM only)"]
-        DISC["2. Discovery & Lineage Planner\n(READ-ONLY)"]
-        POL["3. Policy & Legal-Hold Gatekeeper\n(ERASE / ANONYMIZE / HOLD + HITL)"]
-        EXEC["4. Scoped Connector Executor Swarm\n(WRITE-SCOPED · Idempotency + Backoff)"]
-        VER["5. Adversarial Verifier & Signer\n(READ-ONLY · Vector Cosine Probe)"]
-        PDF["Ed25519 Signer & PDF Generator"]
+    subgraph Engine["2. Express.js + TypeScript Orchestrator"]
+        direction LR
+        ING["1. Ingestion\nRAM HMAC-SHA256\nsubject_hash + origin"]
+        DISC["2. Discovery\nREAD-ONLY\nLineage Planner"]
+        POL["3. Policy Gate\nERASE / ANONYMIZE\nHOLD + DPO HITL"]
+        EXEC["4. Executor Swarm\nWRITE-SCOPED\nIdempotency + Backoff"]
+        VER["5. Adversarial Verifier\nREAD-ONLY Cosine Probe\n409 Lock Until Cleared"]
+        SIGN["Ed25519 Signer\nPDF Certs · JSON Proof\nHMAC Webhooks"]
+
+        ING --> DISC --> POL -->|Gate cleared| EXEC --> VER -->|Verified empty| SIGN
     end
 
-    subgraph DB["Supabase PostgreSQL (Ledger & Registry)"]
-        REG["integrations\n(AES-256-GCM Credentials)"]
+    subgraph Storage["3. Supabase PostgreSQL Ledger & Registry"]
+        direction LR
+        REG["integrations\nAES-256-GCM Credentials"]
         LEDGER["erasure_jobs · target_nodes\nquarantine_items"]
-        CHAIN["agent_traces (SHA-256 Hash Chain)\nsigned_receipts (Ed25519)"]
+        CHAIN["agent_traces (SHA-256 Chain)\nsigned_receipts (Ed25519)"]
     end
 
-    subgraph Sources["User-Connected Data Sources (Dynamic)"]
-        PG["PostgreSQL / App DBs"]
-        VEC["Vector DB (Upstash Vector)"]
-        CRM["SaaS CRM (HubSpot API)"]
-        OBJ["Object Logs (Cloudflare R2 / S3)"]
-        WH["Custom REST Webhooks"]
+    subgraph Sources["4. Connected Data Sources (Dynamic Per-Workspace)"]
+        direction LR
+        PG["Supabase DB"]
+        VEC["Upstash Vector"]
+        CRM["HubSpot CRM"]
+        R2["Cloudflare R2"]
+        STR["Stripe Billing"]
+        PH["PostHog"]
+        S3["AWS S3"]
     end
 
-    UI_REQ --> ING
-    UI_INT --> REG
-    UI_HIST --> LEDGER
-    UI_AUD --> CHAIN
+    UI <-->|Session JWT| AUTH
+    UI --> ING
+    REST --> ING
+    MCP -->|origin: MCP| REST
 
-    ING --> DISC
-    DISC -->|Reads active workspace sources| REG
-    DISC --> POL
-    POL -->|Gate cleared| EXEC
-    EXEC --> VER
-    VER -->|All verified empty| PDF
-
-    EXEC -->|Mutate via job_id:node_id| Sources
+    DISC -.->|Reads active connectors| REG
     DISC -.->|Read-only scan| Sources
+    EXEC -->|Mutate via job_id:node_id| Sources
     VER -.->|Cache-bypass & similarity probe| Sources
 
-    API --> LEDGER
-    API --> CHAIN
+    Engine --> LEDGER
+    Engine --> CHAIN
 ```
 
 ---
@@ -66,15 +68,15 @@ flowchart LR
 
 ```mermaid
 stateDiagram-v2
-    [*] --> INGESTED: "DSAR validated & HMAC subject_hash derived"
-    INGESTED --> DISCOVERED: "Read-only Discovery scans connected integrations"
-    DISCOVERED --> POLICY_GATED: "Policy rules & legal holds evaluated"
-    POLICY_GATED --> POLICY_GATED: "Paused for operator approval (HITL)"
-    POLICY_GATED --> EXECUTING: "Gate cleared; write swarm dispatched"
-    EXECUTING --> VERIFYING: "All non-held nodes mutated"
-    VERIFYING --> QUARANTINED: "Residual vector/record or retry exhaustion"
-    QUARANTINED --> VERIFYING: "Operator remediation / retry purge"
-    VERIFYING --> CERTIFIED: "100% non-held nodes verified empty + Ed25519 signed"
+    [*] --> INGESTED: DSAR validated & HMAC subject_hash derived
+    INGESTED --> DISCOVERED: Read-only Discovery scans connected integrations
+    DISCOVERED --> POLICY_GATED: Policy rules & legal holds evaluated
+    POLICY_GATED --> POLICY_GATED: Paused for DPO approval (HITL)
+    POLICY_GATED --> EXECUTING: Gate cleared - write swarm dispatched
+    EXECUTING --> VERIFYING: All non-held nodes mutated
+    VERIFYING --> QUARANTINED: Residual vector/record or retry exhaustion
+    QUARANTINED --> VERIFYING: Operator Force Compact & Purge
+    VERIFYING --> CERTIFIED: 100% non-held nodes verified empty & Ed25519 signed
     CERTIFIED --> [*]
 ```
 
