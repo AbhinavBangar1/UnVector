@@ -2,6 +2,7 @@ interface UnVectorLogoProps {
   size?: number;
   inverted?: boolean;
   showWordmark?: boolean;
+  wordmarkClassName?: string;
 }
 
 const MATRIX_SQUARES: Array<{ x: number; y: number; size: number }> = (() => {
@@ -28,6 +29,7 @@ export function UnVectorLogo({
   size = 24,
   inverted = false,
   showWordmark = true,
+  wordmarkClassName = "text-[1.0625rem]",
 }: UnVectorLogoProps) {
   const fill = inverted ? "#FFFFFF" : "#0B0F17";
 
@@ -54,7 +56,7 @@ export function UnVectorLogo({
       </svg>
       {showWordmark && (
         <span
-          className="font-bold tracking-[-0.03em] text-[1.0625rem] leading-none"
+          className={`font-bold tracking-[-0.03em] leading-none ${wordmarkClassName}`}
           style={{
             fontFamily: "var(--uv-font-brand)",
             color: inverted ? "#FFFFFF" : "var(--uv-brand)",
