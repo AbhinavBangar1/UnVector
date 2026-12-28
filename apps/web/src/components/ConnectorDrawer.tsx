@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ConnectorType, PolicyAction } from "@unvector/shared";
-import { Activity, CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
+import { Activity, CheckCircle2, KeyRound, X } from "lucide-react";
 import { api, type PublicIntegration } from "../lib/api";
 import { ConnectorLogo } from "./ConnectorLogo";
 import { SelectField } from "./SelectField";
@@ -36,8 +36,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
   const [lookupKey, setLookupKey] = useState("subject_hash");
   const [defaultPolicy, setDefaultPolicy] = useState<PolicyAction>("ERASE");
   const [apiToken, setApiToken] = useState("");
-  const [simulate429, setSimulate429] = useState(false);
-  const [simulateResidual, setSimulateResidual] = useState(false);
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
@@ -59,16 +57,12 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
       setEndpoint(i.endpoint ?? "");
       setLookupKey(i.lookupKey);
       setDefaultPolicy(i.defaultPolicy);
-      setSimulate429(Boolean(i.metadata?.simulateHttp429));
-      setSimulateResidual(Boolean(i.metadata?.simulateResidualChunk));
     } else if (mode?.kind === "create") {
       setName("");
       setConnectorType("CUSTOM_WEBHOOK");
       setEndpoint("");
       setLookupKey("subject_hash");
       setDefaultPolicy("ERASE");
-      setSimulate429(false);
-      setSimulateResidual(false);
     }
   }, [mode]);
 
@@ -105,8 +99,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
     try {
       const nextMetadata: Record<string, unknown> = {
         ...(current?.metadata ?? {}),
-        simulateHttp429: simulate429,
-        simulateResidualChunk: simulateResidual,
       };
       const credentials = apiToken.trim() ? { apiKey: apiToken.trim() } : undefined;
 
@@ -357,34 +349,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               aria-label="API token or secret"
               className="mt-2.5 h-[38px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
             />
-          </div>
-
-          {/* Demo Fault-Simulation Controls */}
-          <div className="space-y-2.5 rounded-[8px] border border-[var(--uv-border)] p-3.5">
-            <div className="flex items-center gap-2 text-[0.8125rem] font-medium text-[var(--uv-ink)]">
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--uv-muted)]" />
-              <span>Resilience & Fault Simulation</span>
-            </div>
-
-            <label className="flex cursor-pointer items-center justify-between gap-3 text-[0.8125rem] text-[var(--uv-ink-soft)]">
-              <span>Simulate HTTP 429 rate-limit backoff</span>
-              <input
-                type="checkbox"
-                checked={simulate429}
-                onChange={(e) => setSimulate429(e.target.checked)}
-                className="h-4 w-4 accent-[var(--uv-ink)]"
-              />
-            </label>
-
-            <label className="flex cursor-pointer items-center justify-between gap-3 text-[0.8125rem] text-[var(--uv-ink-soft)]">
-              <span>Simulate unmerged segment residual</span>
-              <input
-                type="checkbox"
-                checked={simulateResidual}
-                onChange={(e) => setSimulateResidual(e.target.checked)}
-                className="h-4 w-4 accent-[var(--uv-ink)]"
-              />
-            </label>
           </div>
 
           {error && (
