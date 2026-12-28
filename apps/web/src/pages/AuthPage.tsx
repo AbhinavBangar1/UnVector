@@ -308,26 +308,30 @@ export function AuthPage({ mode }: AuthPageProps) {
         </div>
 
         {/* Social Auth Buttons */}
-        <div className="space-y-2">
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleOAuth("google")}
-            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
-          >
-            <GoogleIcon />
-            <span>{isLogin ? "Continue with Google" : "Sign up with Google"}</span>
-          </button>
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleOAuth("google")}
+              aria-label={isLogin ? "Continue with Google" : "Sign up with Google"}
+              title={isLogin ? "Continue with Google" : "Sign up with Google"}
+              className="flex h-[40px] w-full items-center justify-center rounded-[8px] border border-[#E5E7EB] bg-white transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
+            >
+              <GoogleIcon />
+            </button>
 
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => handleOAuth("github")}
-            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
-          >
-            <GitHubIcon />
-            <span>{isLogin ? "Continue with GitHub" : "Sign up with GitHub"}</span>
-          </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleOAuth("github")}
+              aria-label={isLogin ? "Continue with GitHub" : "Sign up with GitHub"}
+              title={isLogin ? "Continue with GitHub" : "Sign up with GitHub"}
+              className="flex h-[40px] w-full items-center justify-center rounded-[8px] border border-[#E5E7EB] bg-white transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
+            >
+              <GitHubIcon />
+            </button>
+          </div>
 
           <button
             type="button"
