@@ -3,15 +3,20 @@
 
 @theme {
   --font-sans: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 @layer base {
+  *,
   html,
   body,
   button,
   input,
   select,
-  textarea {
+  textarea,
+  code,
+  pre,
+  .font-mono {
     font-family: var(--uv-font-ui);
   }
 

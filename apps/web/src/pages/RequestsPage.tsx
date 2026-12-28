@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   AgentTrace,
-  ChaosProfile,
   DagNode,
   IdentifierType,
   Jurisdiction,
@@ -36,7 +35,6 @@ import {
 } from "../lib/api";
 import {
   AGENT_ROLE_LABELS,
-  CHAOS_PROFILE_OPTIONS,
   CONNECTOR_LABELS,
   IDENTIFIER_LABELS,
   IDENTIFIER_PLACEHOLDERS,
@@ -52,36 +50,6 @@ interface PageProps {
   counts: ShellCounts;
   onRefreshCounts: () => Promise<void>;
 }
-
-const DEMO_PRESETS: Array<{
-  label: string;
-  identifierType: IdentifierType;
-  identifier: string;
-  jurisdiction: Jurisdiction;
-  profile: ChaosProfile;
-}> = [
-  {
-    label: "Chidi (Vector Residual)",
-    identifierType: "EMAIL",
-    identifier: "chidi.chevalier.4@proton.test",
-    jurisdiction: "GDPR_ART_17",
-    profile: "STALE_VECTOR_RESIDUAL",
-  },
-  {
-    label: "Thabo (Tax + Dispute Hold)",
-    identifierType: "EMAIL",
-    identifier: "thabo.chevalier.5@fastmail.test",
-    jurisdiction: "GLOBAL",
-    profile: "TAX_RETENTION_AND_LEGAL_HOLD",
-  },
-  {
-    label: "Clean Erasure",
-    identifierType: "USER_ID",
-    identifier: "usr_00001",
-    jurisdiction: "DPDP_INDIA",
-    profile: "NONE",
-  },
-];
 
 function getTraceDotClass(trace: AgentTrace): string {
   const s = trace.summary.toLowerCase();
@@ -102,9 +70,9 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
   const navigate = useNavigate();
 
   const [identifierType, setIdentifierType] = useState<IdentifierType>("EMAIL");
-  const [identifier, setIdentifier] = useState("chidi.chevalier.4@proton.test");
+  const [identifier, setIdentifier] = useState("");
   const [jurisdiction, setJurisdiction] = useState<Jurisdiction>("GLOBAL");
-  const [chaosProfile, setChaosProfile] = useState<ChaosProfile>("STALE_VECTOR_RESIDUAL");
+  const chaosProfile = "NONE" as const;
 
   const [snapshot, setSnapshot] = useState<JobSnapshot | null>(null);
   const [preview, setPreview] = useState<ScanPreviewResult | null>(null);
@@ -332,40 +300,20 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
       <div className="space-y-5">
         {/* Initiate Erasure Request Card */}
         <section className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-[0.9375rem] font-semibold text-[var(--uv-ink)]">
-                Initiate Erasure Request
-              </h2>
-              <p className="mt-0.5 text-[0.8125rem] text-[var(--uv-muted)]">
-                Raw identifier is hashed in RAM with explicit type; zero PII is persisted.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              {DEMO_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setIdentifierType(preset.identifierType);
-                    setIdentifier(preset.identifier);
-                    setJurisdiction(preset.jurisdiction);
-                    setChaosProfile(preset.profile);
-                  }}
-                  className="rounded-full border border-[var(--uv-border)] bg-[var(--uv-subtle)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink-soft)] hover:border-[var(--uv-border-strong)] hover:text-[var(--uv-ink)]"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+          <div>
+            <h2 className="text-[0.9375rem] font-semibold text-[var(--uv-ink)]">
+              Initiate Erasure Request
+            </h2>
+            <p className="mt-0.5 text-[0.8125rem] text-[var(--uv-muted)]">
+              Raw identifier is hashed in RAM with explicit type; zero PII is persisted.
+            </p>
           </div>
 
           <form
             onSubmit={handleRunErasure}
             className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end"
           >
-            <div className="md:col-span-2">
+            <div className="md:col-span-3">
               <label
                 htmlFor="identifier-type"
                 className="mb-1.5 block text-[0.75rem] font-medium text-[var(--uv-ink-soft)]"
@@ -385,7 +333,7 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
               />
             </div>
 
-            <div className="md:col-span-4">
+            <div className="md:col-span-5">
               <label
                 htmlFor="subject-identifier"
                 className="mb-1.5 block text-[0.75rem] font-medium text-[var(--uv-ink-soft)]"
@@ -402,25 +350,7 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
               />
             </div>
 
-            <div className="md:col-span-3">
-              <label
-                htmlFor="scenario-profile"
-                className="mb-1.5 block text-[0.75rem] font-medium text-[var(--uv-ink-soft)]"
-              >
-                Scenario / Profile
-              </label>
-              <SelectField
-                id="scenario-profile"
-                value={chaosProfile}
-                onChange={setChaosProfile}
-                options={CHAOS_PROFILE_OPTIONS.map((opt) => ({
-                  value: opt.value,
-                  label: opt.label,
-                }))}
-              />
-            </div>
-
-            <div className="md:col-span-3">
+            <div className="md:col-span-4">
               <label
                 htmlFor="jurisdiction-select"
                 className="mb-1.5 block text-[0.75rem] font-medium text-[var(--uv-ink-soft)]"

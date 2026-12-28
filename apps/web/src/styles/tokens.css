@@ -26,8 +26,8 @@
 
   /* Fonts */
   --uv-font-ui: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --uv-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --uv-font-brand: "Plus Jakarta Sans", "Inter Tight", sans-serif;
+  --uv-font-mono: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --uv-font-brand: "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Layout Geometry */
   --uv-sidebar-width: 220px;
