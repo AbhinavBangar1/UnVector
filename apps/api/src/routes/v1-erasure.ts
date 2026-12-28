@@ -59,6 +59,45 @@ export function createV1ErasureRouter(
   const router = Router();
   router.use(requireApiKey);
 
+  router.post(
+    "/preview",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = PublicErasureRequestSchema.parse(req.body);
+        const preview = await orchestrator.previewJob({
+          subjectIdentifier: parsed.identifier,
+          identifierType: parsed.identifier_type,
+          jurisdiction: parsed.jurisdiction,
+          chaosProfile: parsed.profile,
+          origin: parsed.origin,
+        });
+
+        res.json({
+          preview: true,
+          subject_hash: preview.subjectHash,
+          identifier_type: preview.identifierType,
+          jurisdiction: preview.jurisdiction,
+          discovered_count: preview.discoveredCount,
+          summary: {
+            erase: preview.summary.erase,
+            anonymize_retain: preview.summary.anonymizeRetain,
+            hold_blocked: preview.summary.holdBlocked,
+          },
+          requires_hitl_approval: preview.requiresHitlApproval,
+          stores: preview.nodes.map((n) => ({
+            store: n.storeType,
+            entity: n.entityName,
+            record_count: n.recordCount,
+            policy_action: n.policyAction,
+            requires_approval: n.requiresApproval,
+          })),
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.post("/", async (req: Request, res: Response, next: NextFunction) => {
     try {
       const parsed = PublicErasureRequestSchema.parse(req.body);
