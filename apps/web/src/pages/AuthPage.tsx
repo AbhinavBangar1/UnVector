@@ -230,14 +230,14 @@ export function AuthPage({ mode }: AuthPageProps) {
             <div className="min-w-0">
               <p className="font-medium text-[#111827]">Reviewer / Demo account</p>
               <p className="truncate text-[#6B7280]">
-                demo@unvector.dev · unvector-demo-2026
+                Demo@Demo-email.com · Demo23
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setEmail("demo@unvector.dev");
-                setPassword("unvector-demo-2026");
+                setEmail("Demo@Demo-email.com");
+                setPassword("Demo23");
                 setError(null);
               }}
               className="shrink-0 rounded-[6px] border border-[#D1D5DB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111827] hover:bg-[#F3F4F6]"
