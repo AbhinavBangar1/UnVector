@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import type { ShellCounts } from "./components/AppShell";
 import { api } from "./lib/api";
-import { AuthProvider } from "./lib/auth";
+import { AuthProvider, useAuth } from "./lib/auth";
 import { AuthPage } from "./pages/AuthPage";
 import { ConsolePage } from "./pages/ConsolePage";
 import { DocsPage } from "./pages/DocsPage";
@@ -11,6 +11,27 @@ import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { PoliciesPage } from "./pages/PoliciesPage";
 import { RequestsPage } from "./pages/RequestsPage";
 import { SigningKeysPage } from "./pages/SigningKeysPage";
+
+function RequireAuth({ children }: { children: ReactElement }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--uv-canvas)] text-[0.8125rem] text-[var(--uv-muted)]">
+        Loading workspace...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function PublicAuthOnly({ children }: { children: ReactElement }) {
+  const { user, loading } = useAuth();
+  if (!loading && user) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
 
 export function App() {
   const [counts, setCounts] = useState<ShellCounts>({
@@ -53,59 +74,91 @@ export function App() {
         <Route
           path="/"
           element={
-            <RequestsPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <RequestsPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/requests/:id"
           element={
-            <RequestsPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <RequestsPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/history"
           element={
-            <HistoryPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <HistoryPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/integrations"
           element={
-            <IntegrationsPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <IntegrationsPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/governance/policies"
           element={
-            <PoliciesPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <PoliciesPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/governance/keys"
           element={
-            <SigningKeysPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <SigningKeysPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/developers/console"
           element={
-            <ConsolePage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <ConsolePage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/docs"
           element={
-            <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
         <Route
           path="/docs/:section"
           element={
-            <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
+            <RequireAuth>
+              <DocsPage counts={counts} onRefreshCounts={refreshCounts} />
+            </RequireAuth>
           }
         />
-        <Route path="/login" element={<AuthPage mode="login" />} />
-        <Route path="/signup" element={<AuthPage mode="signup" />} />
+        <Route
+          path="/login"
+          element={
+            <PublicAuthOnly>
+              <AuthPage mode="login" />
+            </PublicAuthOnly>
+          }
+        />
+        <Route
+          path="/signup"
+          element={
+            <PublicAuthOnly>
+              <AuthPage mode="signup" />
+            </PublicAuthOnly>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

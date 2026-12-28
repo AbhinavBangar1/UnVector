@@ -26,6 +26,9 @@ const EnvSchema = z.object({
     .min(8)
     .default("dev-only-unvector-webhook-secret-v1"),
   DATABASE_URL: z.string().optional(),
+  SUPABASE_URL: z.string().optional(),
+  VITE_SUPABASE_URL: z.string().optional(),
+  SUPABASE_JWT_SECRET: z.string().optional(),
   REASONING_MODE: z.enum(["strict", "hybrid", "deterministic"]).default("hybrid"),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODELS: z.string().optional(),

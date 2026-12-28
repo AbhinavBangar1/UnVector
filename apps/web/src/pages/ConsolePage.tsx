@@ -22,6 +22,7 @@ import {
   type DailySeriesPoint,
   type KpiMetric,
   type McpToolPermissionEntry,
+  type WebhookEntry,
 } from "../data/console.seed";
 
 interface PageProps {
@@ -144,6 +145,13 @@ export function ConsolePage({ counts }: PageProps) {
   const [apiKeys, setApiKeys] = useState<ApiKeyEntry[]>(() => API_KEYS_SEED);
   const [newKeyName, setNewKeyName] = useState("");
   const [creatingKey, setCreatingKey] = useState(false);
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+
+  const [webhooks, setWebhooks] = useState<WebhookEntry[]>(() => WEBHOOKS_SEED);
+  const [addingWebhook, setAddingWebhook] = useState(false);
+  const [newWebhookUrl, setNewWebhookUrl] = useState("");
+  const [newWebhookEvents, setNewWebhookEvents] = useState("job.needs_action, job.certified");
+  const [webhookNotice, setWebhookNotice] = useState<string | null>(null);
 
   const [mcpTools, setMcpTools] = useState<McpToolPermissionEntry[]>(
     () => MCP_TOOL_PERMISSIONS_SEED
@@ -153,14 +161,19 @@ export function ConsolePage({ counts }: PageProps) {
 
   useEffect(() => {
     let active = true;
-    api
-      .listJobs()
-      .then((res) => {
-        if (active) setLiveJobs(res.jobs);
-      })
-      .catch(() => {
-        // Fallback to seed logs cleanly when API is offline.
-      });
+    Promise.allSettled([api.listJobs(), api.getDeveloperOverview()]).then(
+      ([jobsRes, devRes]) => {
+        if (!active) return;
+        if (jobsRes.status === "fulfilled") {
+          setLiveJobs(jobsRes.value.jobs);
+        }
+        if (devRes.status === "fulfilled") {
+          setApiKeys(devRes.value.apiKeys);
+          setWebhooks(devRes.value.webhooks);
+          setMcpTools(devRes.value.mcpTools);
+        }
+      }
+    );
     return () => {
       active = false;
     };
@@ -235,35 +248,102 @@ export function ConsolePage({ counts }: PageProps) {
     [mergedRequestLogs, showBlockedOnly]
   );
 
-  const handleCreateKey = (e: React.FormEvent) => {
+  const handleCreateKey = async (e: React.FormEvent) => {
     e.preventDefault();
     const label = newKeyName.trim();
     if (!label) return;
-    const suffix = Math.random().toString(16).slice(2, 6);
-    setApiKeys((prev) => [
-      {
-        id: `key-${Date.now()}`,
-        name: label,
-        maskedKey: `uv_live_••••${suffix}`,
-        requests30d: "0",
-        lastUsed: "Just now",
-      },
-      ...prev,
-    ]);
+    try {
+      const res = await api.createDeveloperApiKey(label);
+      setApiKeys((prev) => [res.apiKey, ...prev]);
+      setCreatedRawKey(res.rawKey);
+    } catch {
+      const suffix = Math.random().toString(16).slice(2, 6);
+      setApiKeys((prev) => [
+        {
+          id: `key-${Date.now()}`,
+          name: label,
+          maskedKey: `uv_live_••••${suffix}`,
+          requests30d: "0",
+          lastUsed: "Just now",
+        },
+        ...prev,
+      ]);
+    }
     setNewKeyName("");
     setCreatingKey(false);
   };
 
-  const handleRevokeKey = (id: string) => {
+  const handleRevokeKey = async (id: string) => {
     setApiKeys((prev) => prev.filter((k) => k.id !== id));
+    try {
+      await api.revokeDeveloperApiKey(id);
+    } catch {
+      // Keep optimistic removal in offline mode.
+    }
   };
 
-  const handleToggleMcpTool = (id: string) => {
+  const handleCreateWebhook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const endpoint = newWebhookUrl.trim();
+    if (!endpoint) return;
+    try {
+      const res = await api.createDeveloperWebhook(
+        endpoint,
+        newWebhookEvents.trim() || "job.needs_action, job.certified"
+      );
+      setWebhooks((prev) => [res.webhook, ...prev]);
+      setWebhookNotice(`Registered webhook ${res.webhook.endpoint}`);
+    } catch {
+      setWebhooks((prev) => [
+        {
+          id: `wh-${Date.now()}`,
+          endpoint,
+          events: newWebhookEvents.trim() || "job.needs_action, job.certified",
+          secret: "whsec_••••demo",
+          deliveryRate: "100%",
+        },
+        ...prev,
+      ]);
+    }
+    setNewWebhookUrl("");
+    setAddingWebhook(false);
+  };
+
+  const handleTestWebhook = async (id: string) => {
+    setWebhookNotice(null);
+    try {
+      const res = await api.testDeveloperWebhook(id);
+      setWebhookNotice(
+        res.delivered
+          ? `Test ping delivered (HTTP ${res.statusCode} · ${res.latencyMs}ms)`
+          : `Test ping attempted (${res.statusCode ? `HTTP ${res.statusCode}` : "unreachable"} · ${res.latencyMs}ms)`
+      );
+    } catch {
+      setWebhookNotice("Unable to reach API to dispatch test webhook.");
+    }
+  };
+
+  const handleDeleteWebhook = async (id: string) => {
+    setWebhooks((prev) => prev.filter((w) => w.id !== id));
+    try {
+      await api.deleteDeveloperWebhook(id);
+    } catch {
+      // Keep optimistic removal in offline mode.
+    }
+  };
+
+  const handleToggleMcpTool = async (id: string) => {
+    const target = mcpTools.find((t) => t.id === id);
+    if (!target || target.locked) return;
+    const nextEnabled = !target.enabled;
     setMcpTools((prev) =>
-      prev.map((t) =>
-        t.id === id && !t.locked ? { ...t, enabled: !t.enabled } : t
-      )
+      prev.map((t) => (t.id === id ? { ...t, enabled: nextEnabled } : t))
     );
+    try {
+      await api.toggleDeveloperMcpTool(id, nextEnabled);
+    } catch {
+      // Keep optimistic toggle in offline mode.
+    }
   };
 
   const handleCopyConfig = async () => {
@@ -472,6 +552,25 @@ export function ConsolePage({ counts }: PageProps) {
               </button>
             </div>
 
+            {createdRawKey && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#A7F3D0] bg-[var(--uv-emerald-tint)] px-5 py-3 text-[0.78125rem] text-[#067647]">
+                <span>
+                  New API key created (copy now):{" "}
+                  <code className="font-mono font-semibold">{createdRawKey}</code>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(createdRawKey);
+                    setCreatedRawKey(null);
+                  }}
+                  className="rounded-[6px] border border-[#A7F3D0] bg-white px-2.5 py-1 text-[0.75rem] font-medium text-[#067647]"
+                >
+                  Copy &amp; dismiss
+                </button>
+              </div>
+            )}
+
             {creatingKey && (
               <form
                 onSubmit={handleCreateKey}
@@ -547,27 +646,82 @@ export function ConsolePage({ counts }: PageProps) {
         {/* Tab 4: Webhooks */}
         {activeTab === "webhooks" && (
           <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
-            <div className="border-b border-[var(--uv-border)] px-5 py-4">
-              <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
-                Webhooks
-              </h3>
-              <p className="text-[0.75rem] text-[var(--uv-muted)]">
-                Signed POST events sent to your systems
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--uv-border)] px-5 py-4">
+              <div>
+                <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
+                  Webhooks
+                </h3>
+                <p className="text-[0.75rem] text-[var(--uv-muted)]">
+                  Signed POST events sent to your systems
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAddingWebhook((v) => !v)}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[7px] bg-[var(--uv-brand)] px-3.5 py-1.5 text-[0.78125rem] font-medium text-white hover:bg-[#1E2430]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add endpoint</span>
+              </button>
             </div>
 
+            {webhookNotice && (
+              <div className="border-b border-[var(--uv-border)] bg-[var(--uv-subtle)] px-5 py-2.5 text-[0.78125rem] text-[var(--uv-ink-soft)]">
+                {webhookNotice}
+              </div>
+            )}
+
+            {addingWebhook && (
+              <form
+                onSubmit={handleCreateWebhook}
+                className="flex flex-wrap items-center gap-2.5 border-b border-[var(--uv-border)] bg-[var(--uv-subtle)] px-5 py-3"
+              >
+                <input
+                  type="url"
+                  required
+                  value={newWebhookUrl}
+                  onChange={(e) => setNewWebhookUrl(e.target.value)}
+                  placeholder="https://api.yourapp.com/webhooks/unvector"
+                  aria-label="Webhook endpoint URL"
+                  className="h-[36px] flex-1 min-w-[240px] rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+                <input
+                  type="text"
+                  value={newWebhookEvents}
+                  onChange={(e) => setNewWebhookEvents(e.target.value)}
+                  placeholder="job.needs_action, job.certified"
+                  aria-label="Webhook events"
+                  className="h-[36px] min-w-[220px] rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex min-h-[36px] items-center rounded-[7px] bg-[var(--uv-brand)] px-3.5 py-1.5 text-[0.78125rem] font-medium text-white hover:bg-[#1E2430]"
+                >
+                  Save endpoint
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAddingWebhook(false)}
+                  className="inline-flex min-h-[36px] items-center rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 py-1.5 text-[0.78125rem] font-medium text-[var(--uv-ink-soft)]"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-left">
+              <table className="w-full min-w-[760px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                     <th className="px-5 py-2.5">Endpoint</th>
                     <th className="px-4 py-2.5">Events</th>
                     <th className="px-4 py-2.5">Secret</th>
-                    <th className="px-5 py-2.5 text-right">Delivery</th>
+                    <th className="px-4 py-2.5">Delivery</th>
+                    <th className="px-5 py-2.5 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                  {WEBHOOKS_SEED.map((wh) => (
+                  {webhooks.map((wh) => (
                     <tr key={wh.id} className="hover:bg-[var(--uv-subtle)]/60">
                       <td className="px-5 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink)]">
                         {wh.endpoint}
@@ -580,10 +734,28 @@ export function ConsolePage({ counts }: PageProps) {
                       <td className="px-4 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink-soft)]">
                         {wh.secret}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-4 py-3.5">
                         <span className="inline-block rounded-[5px] bg-[var(--uv-emerald-tint)] px-2.5 py-0.5 text-[0.71875rem] font-medium text-[#067647]">
                           {wh.deliveryRate}
                         </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleTestWebhook(wh.id)}
+                            className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink-soft)] hover:bg-[var(--uv-subtle)]"
+                          >
+                            Test
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteWebhook(wh.id)}
+                            className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[#B91C1C] hover:bg-[var(--uv-red-tint)]"
+                          >
+                            Remove
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -9,3 +9,5 @@ coverage/
 .DS_Store
 .turbo/
 local-test-data/
+demo-video/
+*.tsbuildinfo

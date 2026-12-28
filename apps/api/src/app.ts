@@ -7,7 +7,9 @@ import { env } from "./config/env.js";
 import { PostgresLedgerStore, type LedgerStore } from "./engine/ledger-store.js";
 import { ErasureOrchestrator } from "./engine/orchestrator.js";
 import { logger, redactPiiText } from "./lib/logger.js";
+import { requireConsoleAuth } from "./lib/console-auth.js";
 import { benchmarksRouter } from "./routes/benchmarks.js";
+import { createDevelopersRouter } from "./routes/developers.js";
 import { integrationsRouter } from "./routes/integrations.js";
 import { createJobsRouter } from "./routes/jobs.js";
 import { keysRouter } from "./routes/keys.js";
@@ -62,13 +64,14 @@ export function createApp(deps: AppDependencies = {}) {
     });
   });
 
-  app.use("/api/integrations", integrationsRouter);
-  app.use("/api/jobs", createJobsRouter(orchestrator, ledger));
+  app.use("/api/integrations", requireConsoleAuth, integrationsRouter);
+  app.use("/api/jobs", requireConsoleAuth, createJobsRouter(orchestrator, ledger));
   app.use("/api/v1/erasure", createV1ErasureRouter(orchestrator, ledger));
-  app.use("/api/policies", policiesRouter);
-  app.use("/api/keys", keysRouter);
-  app.use("/api/webhooks", createWebhooksRouter(ledger));
-  app.use("/api/benchmarks", benchmarksRouter);
+  app.use("/api/policies", requireConsoleAuth, policiesRouter);
+  app.use("/api/keys", requireConsoleAuth, keysRouter);
+  app.use("/api/developers", requireConsoleAuth, createDevelopersRouter(ledger));
+  app.use("/api/webhooks", requireConsoleAuth, createWebhooksRouter(ledger));
+  app.use("/api/benchmarks", requireConsoleAuth, benchmarksRouter);
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof ZodError) {

@@ -13,6 +13,7 @@ import type {
   QuarantineItem,
   SignedReceipt,
 } from "@unvector/shared";
+import { supabase } from "./supabase";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 
@@ -126,6 +127,40 @@ export interface SigningKeysResponse {
   history: PublicSigningKeyInfo[];
 }
 
+export interface DeveloperOverviewResponse {
+  liveStats: {
+    totalJobs: number;
+    apiJobs: number;
+    mcpJobs: number;
+    certifiedCount: number;
+    blockedCount: number;
+  };
+  apiKeys: Array<{
+    id: string;
+    name: string;
+    maskedKey: string;
+    requests30d: string;
+    lastUsed: string;
+  }>;
+  webhooks: Array<{
+    id: string;
+    endpoint: string;
+    events: string;
+    secret: string;
+    deliveryRate: string;
+  }>;
+  mcpTools: Array<{
+    id: string;
+    name: string;
+    isMono: boolean;
+    accessLabel: string;
+    accessTone: "blue" | "emerald" | "red";
+    description: string;
+    enabled: boolean;
+    locked: boolean;
+  }>;
+}
+
 export interface ChainVerifyResponse {
   jobId: string;
   chainValid: boolean;
@@ -137,10 +172,20 @@ export interface ChainVerifyResponse {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let authHeader: Record<string, string> = {};
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (token) {
+      authHeader = { Authorization: `Bearer ${token}` };
+    }
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...authHeader,
       ...(init?.headers ?? {}),
     },
   });
@@ -267,4 +312,41 @@ export const api = {
       failed: number;
       results: BenchmarkScenarioResult[];
     }>("/api/benchmarks/run", { method: "POST" }),
+
+  getDeveloperOverview: () =>
+    requestJson<DeveloperOverviewResponse>("/api/developers/overview"),
+  createDeveloperApiKey: (name: string) =>
+    requestJson<{
+      apiKey: DeveloperOverviewResponse["apiKeys"][number];
+      rawKey: string;
+    }>("/api/developers/api-keys", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  revokeDeveloperApiKey: (id: string) =>
+    requestJson<void>(`/api/developers/api-keys/${id}`, { method: "DELETE" }),
+  createDeveloperWebhook: (endpoint: string, events: string) =>
+    requestJson<{ webhook: DeveloperOverviewResponse["webhooks"][number] }>(
+      "/api/developers/webhooks",
+      {
+        method: "POST",
+        body: JSON.stringify({ endpoint, events }),
+      }
+    ),
+  deleteDeveloperWebhook: (id: string) =>
+    requestJson<void>(`/api/developers/webhooks/${id}`, { method: "DELETE" }),
+  testDeveloperWebhook: (id: string) =>
+    requestJson<{
+      delivered: boolean;
+      statusCode: number | null;
+      latencyMs: number;
+    }>(`/api/developers/webhooks/${id}/test`, { method: "POST" }),
+  toggleDeveloperMcpTool: (id: string, enabled: boolean) =>
+    requestJson<{ tool: DeveloperOverviewResponse["mcpTools"][number] }>(
+      `/api/developers/mcp-tools/${id}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ enabled }),
+      }
+    ),
 };
