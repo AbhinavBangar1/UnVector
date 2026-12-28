@@ -140,12 +140,16 @@ export async function updateIntegration(
   id: string,
   patch: Partial<IntegrationInput> & { status?: "CONNECTED" | "ERROR" | "DISABLED" }
 ): Promise<PublicIntegration | null> {
-  const existing = await getIntegrationWithCredentials(id);
-  if (!existing) return null;
+  const existingRes = await getPool().query<IntegrationRow>(
+    `SELECT * FROM integrations WHERE id = $1`,
+    [id]
+  );
+  if (existingRes.rows.length === 0) return null;
+  const existing = existingRes.rows[0];
 
   const encrypted = patch.credentials
     ? encryptCredentials(patch.credentials)
-    : encryptCredentials(existing.credentials);
+    : existing.encrypted_credentials;
 
   const { rows } = await getPool().query<IntegrationRow>(
     `UPDATE integrations SET
@@ -162,12 +166,12 @@ export async function updateIntegration(
     [
       id,
       patch.name ?? existing.name,
-      patch.connectorType ?? existing.connectorType,
+      patch.connectorType ?? existing.connector_type,
       patch.endpoint !== undefined ? patch.endpoint : existing.endpoint,
-      patch.lookupKey ?? existing.lookupKey,
-      patch.defaultPolicy ?? existing.defaultPolicy,
+      patch.lookupKey ?? existing.lookup_key,
+      patch.defaultPolicy ?? existing.default_policy,
       encrypted,
-      JSON.stringify(patch.metadata ?? existing.metadata),
+      JSON.stringify(patch.metadata ?? existing.metadata_json ?? {}),
       patch.status ?? existing.status,
     ]
   );
