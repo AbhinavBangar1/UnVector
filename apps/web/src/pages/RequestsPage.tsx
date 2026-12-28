@@ -15,7 +15,6 @@ import {
   Copy,
   Download,
   Lock,
-  RotateCcw,
   ScanSearch,
   ShieldAlert,
   ShieldCheck,
@@ -77,7 +76,7 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
   const [snapshot, setSnapshot] = useState<JobSnapshot | null>(null);
   const [preview, setPreview] = useState<ScanPreviewResult | null>(null);
   const [loadingJob, setLoadingJob] = useState(false);
-  const [runningAction, setRunningAction] = useState<"preview" | "run" | "reset" | null>(
+  const [runningAction, setRunningAction] = useState<"preview" | "run" | null>(
     null
   );
   const [error, setError] = useState<string | null>(null);
@@ -184,23 +183,6 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
     }
   };
 
-  const handleResetDemo = async () => {
-    setRunningAction("reset");
-    setError(null);
-    try {
-      await api.resetDemoData();
-      setSnapshot(null);
-      setPreview(null);
-      setExpandedTraceIds({});
-      await onRefreshCounts();
-      navigate("/", { replace: true });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to reset demo data");
-    } finally {
-      setRunningAction(null);
-    }
-  };
-
   const activeNodes: DagNode[] = useMemo(() => {
     if (preview) return preview.nodes;
     if (snapshot) return snapshot.nodes;
@@ -285,17 +267,6 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
       breadcrumb="Workspace / Requests"
       title="Erasure Requests"
       counts={counts}
-      rightAction={
-        <button
-          type="button"
-          disabled={runningAction !== null}
-          onClick={handleResetDemo}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3.5 py-2 text-[0.8125rem] font-medium text-[var(--uv-ink-soft)] hover:bg-[var(--uv-subtle)] hover:text-[var(--uv-ink)] disabled:opacity-50"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-          <span>{runningAction === "reset" ? "Resetting..." : "Reset Demo Data"}</span>
-        </button>
-      }
     >
       <div className="space-y-5">
         {/* Initiate Erasure Request Card */}

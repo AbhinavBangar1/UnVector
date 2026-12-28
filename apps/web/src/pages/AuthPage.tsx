@@ -225,8 +225,34 @@ export function AuthPage({ mode }: AuthPageProps) {
           </div>
         )}
 
+        {isLogin && (
+          <div className="mt-5 flex items-center justify-between gap-3 rounded-[8px] border border-[#E5E7EB] bg-[#FAF9F6] px-3.5 py-2.5 text-[12px] text-[#4B5563]">
+            <div className="min-w-0">
+              <p className="font-medium text-[#111827]">Reviewer / Demo account</p>
+              <p className="truncate text-[#6B7280]">
+                demo@unvector.dev · unvector-demo-2026
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail("demo@unvector.dev");
+                setPassword("unvector-demo-2026");
+                setError(null);
+              }}
+              className="shrink-0 rounded-[6px] border border-[#D1D5DB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#111827] hover:bg-[#F3F4F6]"
+            >
+              Fill
+            </button>
+          </div>
+        )}
+
         {/* Credentials Form */}
-        <form onSubmit={handleSubmit} className="mt-8 space-y-3.5" noValidate>
+        <form
+          onSubmit={handleSubmit}
+          className={isLogin ? "mt-5 space-y-3.5" : "mt-8 space-y-3.5"}
+          noValidate
+        >
           {!isLogin && (
             <div>
               <label
