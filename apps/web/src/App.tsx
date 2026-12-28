@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import type { ShellCounts } from "./components/AppShell";
 import { api } from "./lib/api";
+import { AuthProvider } from "./lib/auth";
 import { AuthPage } from "./pages/AuthPage";
 import { ConsolePage } from "./pages/ConsolePage";
 import { DocsPage } from "./pages/DocsPage";
@@ -46,8 +47,9 @@ export function App() {
   }, [refreshCounts]);
 
   return (
-    <BrowserRouter>
-      <Routes>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
         <Route
           path="/"
           element={
@@ -107,6 +109,7 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
+    </AuthProvider>
   );
 }
 

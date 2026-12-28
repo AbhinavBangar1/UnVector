@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "@unvector/shared": "*",
     "lucide-react": "^0.487.0",
     "react": "^19.0.0",

@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, Link, useLocation } from "react-router-dom";
+import { NavLink, Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Blocks,
   BookOpen,
   Clock,
   KeyRound,
+  LogOut,
   Menu,
   Scale,
   ShieldCheck,
   Terminal,
   X,
 } from "lucide-react";
+import { useAuth } from "../lib/auth";
 import { UnVectorLogo } from "./UnVectorLogo";
 
 export interface ShellCounts {
@@ -38,6 +40,8 @@ export function AppShell({
 }: AppShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -209,21 +213,38 @@ export function AppShell({
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 px-1">
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--uv-brand)] text-[0.6875rem] font-semibold tracking-wide text-white"
-            aria-hidden="true"
+        <div className="flex items-center justify-between gap-2 px-1">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] bg-[var(--uv-brand)] text-[0.6875rem] font-semibold tracking-wide text-white"
+              aria-hidden="true"
+            >
+              {user?.initials ?? "AC"}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[0.8125rem] font-semibold leading-tight text-[var(--uv-ink)]">
+                {user?.workspaceName ?? "Acme Corp."}
+              </p>
+              <p className="truncate text-[0.75rem] leading-tight text-[var(--uv-muted)]">
+                Production · DPO
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            title={user ? "Sign out" : "Sign in"}
+            aria-label={user ? "Sign out" : "Sign in"}
+            onClick={async () => {
+              if (user) {
+                await signOut();
+              }
+              navigate("/login");
+            }}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[var(--uv-muted)] hover:bg-[var(--uv-subtle)] hover:text-[var(--uv-ink)]"
           >
-            AC
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[0.8125rem] font-semibold leading-tight text-[var(--uv-ink)]">
-              Acme Corp.
-            </p>
-            <p className="truncate text-[0.75rem] leading-tight text-[var(--uv-muted)]">
-              Production · DPO
-            </p>
-          </div>
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
     </div>

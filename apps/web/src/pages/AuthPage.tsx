@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { UnVectorLogo } from "../components/UnVectorLogo";
+import { useAuth } from "../lib/auth";
 
 interface AuthPageProps {
   mode: "login" | "signup";
@@ -58,36 +59,24 @@ function EnterpriseSsoIcon() {
 export function AuthPage({ mode }: AuthPageProps) {
   const isLogin = mode === "login";
   const navigate = useNavigate();
+  const { signInWithPassword, signUp, signInWithOAuth, signInWithSso, resetPassword } =
+    useAuth();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const completeAuth = (provider: string) => {
-    const resolvedEmail = email.trim() || "dpo@acmecorp.com";
-    const resolvedWorkspace = workspaceName.trim() || "Acme Corp.";
-    localStorage.setItem(
-      "unvector_session",
-      JSON.stringify({
-        email: resolvedEmail,
-        fullName: fullName.trim() || "Alex Rivera",
-        workspaceName: resolvedWorkspace,
-        provider,
-        signedInAt: new Date().toISOString(),
-      })
-    );
-    navigate("/");
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
 
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       setError("Enter your work email.");
       return;
     }
@@ -108,7 +97,77 @@ export function AuthPage({ mode }: AuthPageProps) {
       return;
     }
 
-    completeAuth("credentials");
+    setSubmitting(true);
+    try {
+      const res = isLogin
+        ? await signInWithPassword(trimmedEmail, password)
+        : await signUp(fullName.trim(), trimmedEmail, workspaceName.trim(), password);
+
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        setNotice("Check your work email to confirm your account, then sign in.");
+        return;
+      }
+      navigate("/");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOAuth = async (provider: "google" | "github") => {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const res = await signInWithOAuth(provider);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      navigate("/");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSso = async () => {
+    setError(null);
+    setNotice(null);
+    setSubmitting(true);
+    try {
+      const res = await signInWithSso(email.trim());
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      navigate("/");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setError(null);
+    setNotice(null);
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError("Enter your work email above first to receive a reset link.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await resetPassword(trimmedEmail);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setNotice("Password reset link sent to your work email.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -194,10 +253,9 @@ export function AuthPage({ mode }: AuthPageProps) {
               {isLogin && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setNotice("Password reset links are sent to your workspace DPO email.")
-                  }
-                  className="text-[12px] font-medium text-[#6B7280] hover:text-[#0B0F17]"
+                  disabled={submitting}
+                  onClick={handleForgotPassword}
+                  className="text-[12px] font-medium text-[#6B7280] hover:text-[#0B0F17] disabled:opacity-50"
                 >
                   Forgot password?
                 </button>
@@ -220,7 +278,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             </p>
           )}
           {notice && (
-            <p className="text-[12px] font-medium text-[#4B5563]" role="status">
+            <p className="text-[12px] font-medium text-[#067647]" role="status">
               {notice}
             </p>
           )}
@@ -228,9 +286,16 @@ export function AuthPage({ mode }: AuthPageProps) {
           <div className="pt-1">
             <button
               type="submit"
-              className="h-[42px] w-full rounded-[8px] bg-[#0B0F17] text-[13px] font-semibold text-white transition-colors hover:bg-[#1F2937]"
+              disabled={submitting}
+              className="h-[42px] w-full rounded-[8px] bg-[#0B0F17] text-[13px] font-semibold text-white transition-colors hover:bg-[#1F2937] disabled:opacity-50"
             >
-              {isLogin ? "Sign in" : "Create workspace"}
+              {submitting
+                ? isLogin
+                  ? "Signing in..."
+                  : "Creating workspace..."
+                : isLogin
+                  ? "Sign in"
+                  : "Create workspace"}
             </button>
           </div>
         </form>
@@ -246,8 +311,9 @@ export function AuthPage({ mode }: AuthPageProps) {
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => completeAuth("google")}
-            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6]"
+            disabled={submitting}
+            onClick={() => handleOAuth("google")}
+            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
           >
             <GoogleIcon />
             <span>{isLogin ? "Continue with Google" : "Sign up with Google"}</span>
@@ -255,8 +321,9 @@ export function AuthPage({ mode }: AuthPageProps) {
 
           <button
             type="button"
-            onClick={() => completeAuth("github")}
-            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6]"
+            disabled={submitting}
+            onClick={() => handleOAuth("github")}
+            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
           >
             <GitHubIcon />
             <span>{isLogin ? "Continue with GitHub" : "Sign up with GitHub"}</span>
@@ -264,8 +331,9 @@ export function AuthPage({ mode }: AuthPageProps) {
 
           <button
             type="button"
-            onClick={() => completeAuth("sso")}
-            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6]"
+            disabled={submitting}
+            onClick={handleSso}
+            className="flex h-[40px] w-full items-center justify-center gap-2.5 rounded-[8px] border border-[#E5E7EB] bg-white text-[13px] font-medium text-[#111827] transition-colors hover:bg-[#FAF9F6] disabled:opacity-50"
           >
             <EnterpriseSsoIcon />
             <span>Continue with Enterprise SSO</span>
