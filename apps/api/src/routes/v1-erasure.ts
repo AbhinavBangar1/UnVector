@@ -1,7 +1,10 @@
 import crypto from "node:crypto";
 import { PublicErasureRequestSchema } from "@unvector/shared";
 import { Router, type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
 import { env } from "../config/env.js";
+import { verifyTraceChain } from "../crypto/hash-chain.js";
+import { verifySignedReceipt } from "../crypto/receipt-signer.js";
 import type { JobSnapshot, LedgerStore } from "../engine/ledger-store.js";
 import type { ErasureOrchestrator } from "../engine/orchestrator.js";
 
@@ -52,9 +55,36 @@ export function summarizeSnapshot(snapshot: JobSnapshot) {
   };
 }
 
+export function extractJobBlockers(snapshot: JobSnapshot) {
+  const pending_approvals = snapshot.nodes
+    .filter((n) => n.status === "AWAITING_APPROVAL")
+    .map((n) => ({
+      node_id: n.id,
+      store: n.storeType,
+      entity: n.entityName,
+      policy_action: n.policyAction,
+      reason: n.policyReason,
+    }));
+
+  const quarantined_items = snapshot.quarantineItems
+    .filter((q) => q.resolvedAt === null)
+    .map((q) => ({
+      id: q.id,
+      node_id: q.nodeId,
+      store: q.storeType,
+      entity: q.entityName,
+      failure_code: q.failureCode,
+      score: q.similarityScore,
+      residual_count: q.residualCount,
+      diagnostic: q.diagnosticSummary,
+    }));
+
+  return { pending_approvals, quarantined_items };
+}
+
 export function createV1ErasureRouter(
   orchestrator: ErasureOrchestrator,
-  _ledger: LedgerStore
+  ledger: LedgerStore
 ) {
   const router = Router();
   router.use(requireApiKey);
@@ -130,6 +160,81 @@ export function createV1ErasureRouter(
       next(err);
     }
   });
+
+  router.get("/:id", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const id = z.string().uuid().parse(req.params.id);
+      const snapshot = await ledger.getJobSnapshot(id);
+      if (!snapshot) {
+        res.status(404).json({ error: "JOB_NOT_FOUND" });
+        return;
+      }
+
+      const status = mapPublicStatus(snapshot);
+      const chain = verifyTraceChain(snapshot.traces);
+      const { pending_approvals, quarantined_items } = extractJobBlockers(snapshot);
+      const certificate_unlocked =
+        snapshot.job.state === "CERTIFIED" && snapshot.receipt !== null;
+
+      res.json({
+        job_id: snapshot.job.id,
+        subject_hash: snapshot.job.subjectHash,
+        origin: snapshot.job.origin ?? "UI",
+        status,
+        sources_scanned: new Set(snapshot.nodes.map((n) => n.storeType)).size,
+        deleted_count: snapshot.nodes.filter(
+          (n) => n.status === "VERIFIED_EMPTY"
+        ).length,
+        pending_approvals,
+        quarantined_items,
+        hash_chain_intact: chain.valid,
+        certificate_unlocked,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    "/:id/receipt",
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const id = z.string().uuid().parse(req.params.id);
+        const snapshot = await ledger.getJobSnapshot(id);
+        if (!snapshot) {
+          res.status(404).json({ error: "JOB_NOT_FOUND" });
+          return;
+        }
+
+        if (snapshot.job.state !== "CERTIFIED" || !snapshot.receipt) {
+          const { pending_approvals, quarantined_items } =
+            extractJobBlockers(snapshot);
+          res.status(409).json({
+            error: "CERTIFICATE_LOCKED",
+            status: mapPublicStatus(snapshot),
+            pending_approvals,
+            quarantined_items,
+          });
+          return;
+        }
+
+        const chain = verifyTraceChain(snapshot.traces);
+        const signatureValid = verifySignedReceipt(snapshot.receipt);
+
+        res.json({
+          job_id: snapshot.job.id,
+          subject_hash: snapshot.job.subjectHash,
+          origin: snapshot.job.origin ?? "UI",
+          receipt: snapshot.receipt,
+          chain_valid: chain.valid,
+          signature_valid: signatureValid,
+          traces: snapshot.traces,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   return router;
 }
