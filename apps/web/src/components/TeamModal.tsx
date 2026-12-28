@@ -8,6 +8,7 @@ import type {
 import { Check, Copy, Trash2, UserPlus, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { SelectField } from "./SelectField";
 
 interface TeamModalProps {
   open: boolean;
@@ -173,17 +174,16 @@ export function TeamModal({ open, onClose }: TeamModalProps) {
                   placeholder="teammate@company.com"
                   className="h-[36px] min-w-[200px] flex-1 rounded-[7px] border border-[var(--uv-border)] bg-white px-3 text-[0.8125rem] text-[var(--uv-ink)]"
                 />
-                <select
-                  value={inviteRole}
-                  onChange={(e) => setInviteRole(e.target.value as WorkspaceRole)}
-                  className="h-[36px] rounded-[7px] border border-[var(--uv-border)] bg-white px-2.5 text-[0.8125rem] text-[var(--uv-ink)]"
-                >
-                  {ROLE_OPTIONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-[116px]">
+                  <SelectField
+                    id="invite-role-select"
+                    ariaLabel="Invite role"
+                    value={inviteRole}
+                    onChange={setInviteRole}
+                    buttonClassName="h-[36px] bg-white"
+                    options={ROLE_OPTIONS.map((r) => ({ value: r, label: r }))}
+                  />
+                </div>
                 <button
                   type="submit"
                   disabled={saving}
@@ -240,19 +240,16 @@ export function TeamModal({ open, onClose }: TeamModalProps) {
                   </div>
                   <div className="flex items-center gap-2">
                     {canManage ? (
-                      <select
-                        value={m.role}
-                        onChange={(e) =>
-                          handleRoleChange(m.userId, e.target.value as WorkspaceRole)
-                        }
-                        className="h-[30px] rounded-[6px] border border-[var(--uv-border)] bg-white px-2 font-mono text-[0.75rem] text-[var(--uv-ink)]"
-                      >
-                        {ROLE_OPTIONS.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="w-[110px]">
+                        <SelectField
+                          id={`member-role-${m.userId}`}
+                          ariaLabel={`Role for ${m.email}`}
+                          value={m.role}
+                          onChange={(role) => handleRoleChange(m.userId, role)}
+                          buttonClassName="h-[30px] rounded-[6px] bg-white px-2 text-[0.75rem]"
+                          options={ROLE_OPTIONS.map((r) => ({ value: r, label: r }))}
+                        />
+                      </div>
                     ) : (
                       <span className="rounded-[5px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] px-2 py-0.5 font-mono text-[0.71875rem] text-[var(--uv-ink-soft)]">
                         {m.role}

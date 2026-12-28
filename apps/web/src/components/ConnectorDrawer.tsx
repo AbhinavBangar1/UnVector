@@ -3,6 +3,7 @@ import type { ConnectorType, PolicyAction } from "@unvector/shared";
 import { Activity, CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
 import { api, type PublicIntegration } from "../lib/api";
 import { ConnectorLogo } from "./ConnectorLogo";
+import { SelectField } from "./SelectField";
 
 export type ConnectorDrawerMode =
   | { kind: "edit"; integration: PublicIntegration }
@@ -255,18 +256,12 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               >
                 Connector Type
               </label>
-              <select
+              <SelectField
                 id="conn-type"
                 value={connectorType}
-                onChange={(e) => setConnectorType(e.target.value as ConnectorType)}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                {CONNECTOR_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setConnectorType}
+                options={CONNECTOR_TYPE_OPTIONS}
+              />
             </div>
           )}
 
@@ -329,16 +324,16 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               >
                 Default Policy
               </label>
-              <select
+              <SelectField
                 id="conn-policy"
                 value={defaultPolicy}
-                onChange={(e) => setDefaultPolicy(e.target.value as PolicyAction)}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                <option value="ERASE">ERASE</option>
-                <option value="ANONYMIZE_RETAIN">ANONYMIZE_RETAIN</option>
-                <option value="HOLD_BLOCKED">HOLD_BLOCKED</option>
-              </select>
+                onChange={setDefaultPolicy}
+                options={[
+                  { value: "ERASE", label: "ERASE" },
+                  { value: "ANONYMIZE_RETAIN", label: "ANONYMIZE_RETAIN" },
+                  { value: "HOLD_BLOCKED", label: "HOLD_BLOCKED" },
+                ]}
+              />
             </div>
           </div>
 

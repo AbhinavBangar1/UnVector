@@ -12,6 +12,7 @@ interface SelectFieldProps<T extends string = string> {
   options: SelectOption<T>[];
   onChange: (value: T) => void;
   ariaLabel?: string;
+  buttonClassName?: string;
 }
 
 export function SelectField<T extends string = string>({
@@ -20,6 +21,7 @@ export function SelectField<T extends string = string>({
   options,
   onChange,
   ariaLabel,
+  buttonClassName,
 }: SelectFieldProps<T>) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -54,7 +56,8 @@ export function SelectField<T extends string = string>({
         aria-label={ariaLabel}
         onClick={() => setOpen((v) => !v)}
         className={[
-          "flex h-[40px] w-full items-center justify-between gap-2 rounded-[7px] border bg-[var(--uv-card)] px-3 text-left text-[0.8125rem] text-[var(--uv-ink)] transition-colors focus:outline-none",
+          "flex w-full items-center justify-between gap-2 rounded-[7px] border bg-[var(--uv-card)] px-3 text-left text-[0.8125rem] text-[var(--uv-ink)] transition-colors focus:outline-none",
+          buttonClassName ?? "h-[40px]",
           open
             ? "border-[#0B0F17]"
             : "border-[var(--uv-border)] hover:border-[var(--uv-border-strong)] focus:border-[#0B0F17]",

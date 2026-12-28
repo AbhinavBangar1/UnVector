@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
 import { AppShell, type ShellCounts } from "../components/AppShell";
+import { SelectField } from "../components/SelectField";
 
 interface PageProps {
   counts: ShellCounts;
@@ -644,28 +645,21 @@ export function DocsPage({ counts }: PageProps) {
 
           {/* Compact mobile/tablet dropdown (<1024px inferred adaptation) */}
           <div className="mt-3 lg:hidden">
-            <label htmlFor="docs-section-select" className="sr-only">
-              Choose documentation section
-            </label>
-            <select
+            <SelectField
               id="docs-section-select"
+              ariaLabel="Choose documentation section"
               value={activeSection}
-              onChange={(e) => {
-                const next = e.target.value as DocSectionId;
-                navigate(next === "overview" ? "/docs" : `/docs/${next}`);
-              }}
-              className="h-[44px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.875rem] font-medium text-[var(--uv-ink)]"
-            >
-              {DOC_NAV_GROUPS.map((g) => (
-                <optgroup key={g.group} label={g.group}>
-                  {g.items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+              onChange={(next) =>
+                navigate(next === "overview" ? "/docs" : `/docs/${next}`)
+              }
+              buttonClassName="h-[44px] text-[0.875rem] font-medium"
+              options={DOC_NAV_GROUPS.flatMap((g) =>
+                g.items.map((item) => ({
+                  value: item.id,
+                  label: `${g.group} · ${item.label}`,
+                }))
+              )}
+            />
           </div>
 
           {/* Desktop vertical navigation tree (228px rail) */}

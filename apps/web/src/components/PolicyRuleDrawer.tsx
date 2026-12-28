@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Scale, ShieldCheck, X } from "lucide-react";
 import { api, type PolicyRuleRecord } from "../lib/api";
+import { SelectField } from "./SelectField";
 
 export type PolicyDrawerMode =
   | { kind: "inspect"; rule: PolicyRuleRecord }
@@ -225,20 +226,12 @@ export function PolicyRuleDrawer({ mode, onClose, onSaved }: PolicyRuleDrawerPro
               >
                 Required Action
               </label>
-              <select
+              <SelectField
                 id="rule-action"
                 value={requiredAction}
-                onChange={(e) =>
-                  setRequiredAction(e.target.value as PolicyRuleRecord["requiredAction"])
-                }
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                {ACTION_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setRequiredAction}
+                options={ACTION_OPTIONS}
+              />
             </div>
 
             <div>
