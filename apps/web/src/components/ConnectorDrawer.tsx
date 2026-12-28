@@ -109,7 +109,7 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
       };
       const credentials = apiToken.trim() ? { apiKey: apiToken.trim() } : undefined;
 
-      if (isEdit && current) {
+      if (isEdit && current && !current.id.startsWith("template-")) {
         await api.updateIntegration(current.id, {
           name: name.trim() || current.name,
           endpoint: endpoint.trim() || undefined,

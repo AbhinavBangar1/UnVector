@@ -26,7 +26,7 @@ const MINIMAL_BRAND_NAMES: Partial<Record<ConnectorType, string>> = {
 
 const FALLBACK_ROWS: PublicIntegration[] = [
   {
-    id: "fallback-supabase",
+    id: "template-supabase",
     workspaceId: "default",
     name: "Supabase",
     connectorType: "POSTGRES",
@@ -35,13 +35,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ERASE",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-upstash",
+    id: "template-upstash",
     workspaceId: "default",
     name: "Upstash",
     connectorType: "UPSTASH_VECTOR",
@@ -50,13 +50,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ERASE",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-hubspot",
+    id: "template-hubspot",
     workspaceId: "default",
     name: "HubSpot",
     connectorType: "HUBSPOT_CRM",
@@ -65,13 +65,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ERASE",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-r2",
+    id: "template-r2",
     workspaceId: "default",
     name: "Cloudflare R2",
     connectorType: "R2_LOGS",
@@ -80,13 +80,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ANONYMIZE_RETAIN",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-stripe",
+    id: "template-stripe",
     workspaceId: "default",
     name: "Stripe",
     connectorType: "STRIPE",
@@ -95,13 +95,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ANONYMIZE_RETAIN",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-posthog",
+    id: "template-posthog",
     workspaceId: "default",
     name: "PostHog",
     connectorType: "POSTHOG",
@@ -110,13 +110,13 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ANONYMIZE_RETAIN",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
   {
-    id: "fallback-s3",
+    id: "template-s3",
     workspaceId: "default",
     name: "Amazon S3",
     connectorType: "AWS_S3",
@@ -125,12 +125,33 @@ const FALLBACK_ROWS: PublicIntegration[] = [
     defaultPolicy: "ERASE",
     credentialKeys: [],
     metadata: {},
-    status: "CONNECTED",
+    status: "DISABLED",
     lastLatencyMs: null,
     lastTestedAt: null,
     createdAt: "",
   },
 ];
+
+function mergeWithSupportedConnectors(rows: PublicIntegration[]): PublicIntegration[] {
+  const byType = new Map<ConnectorType, PublicIntegration>();
+  const extras: PublicIntegration[] = [];
+  for (const row of rows) {
+    if (!byType.has(row.connectorType)) {
+      byType.set(row.connectorType, row);
+    } else {
+      extras.push(row);
+    }
+  }
+  const merged = FALLBACK_ROWS.map((tpl) => {
+    const found = byType.get(tpl.connectorType);
+    if (found) {
+      byType.delete(tpl.connectorType);
+      return found;
+    }
+    return tpl;
+  });
+  return [...merged, ...byType.values(), ...extras];
+}
 
 export function IntegrationsPage({ counts }: PageProps) {
   const [integrations, setIntegrations] = useState<PublicIntegration[]>([]);
@@ -144,11 +165,13 @@ export function IntegrationsPage({ counts }: PageProps) {
     setError(null);
     try {
       const res = await api.listIntegrations();
-      setIntegrations(res.integrations);
+      setIntegrations(mergeWithSupportedConnectors(res.integrations));
       setUsingFallback(false);
     } catch (err) {
       setUsingFallback(true);
-      setIntegrations((prev) => (prev.length > 0 ? prev : FALLBACK_ROWS));
+      setIntegrations((prev) =>
+        prev.length > 0 ? prev : mergeWithSupportedConnectors([])
+      );
       setError(
         err instanceof Error
           ? `${err.message} — showing connector preview until API & DB are running`
@@ -177,10 +200,24 @@ export function IntegrationsPage({ counts }: PageProps) {
     setTogglingId(item.id);
     setError(null);
     try {
-      const res = await api.updateIntegration(item.id, { status: nextStatus });
-      setIntegrations((prev) =>
-        prev.map((row) => (row.id === item.id ? res.integration : row))
-      );
+      if (item.id.startsWith("template-")) {
+        const res = await api.createIntegration({
+          name: item.name,
+          connectorType: item.connectorType,
+          lookupKey: item.lookupKey,
+          defaultPolicy: item.defaultPolicy,
+          credentials: {},
+          metadata: item.metadata,
+        });
+        setIntegrations((prev) =>
+          prev.map((row) => (row.id === item.id ? res.integration : row))
+        );
+      } else {
+        const res = await api.updateIntegration(item.id, { status: nextStatus });
+        setIntegrations((prev) =>
+          prev.map((row) => (row.id === item.id ? res.integration : row))
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update connector state");
     } finally {
