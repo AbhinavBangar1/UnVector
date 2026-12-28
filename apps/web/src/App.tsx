@@ -33,7 +33,8 @@ function PublicAuthOnly({ children }: { children: ReactElement }) {
   return children;
 }
 
-export function App() {
+function AppRoutes() {
+  const { user, loading } = useAuth();
   const [counts, setCounts] = useState<ShellCounts>({
     openActionsCount: 0,
     policyCount: 15,
@@ -64,13 +65,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void refreshCounts();
-  }, [refreshCounts]);
+    if (!loading && user) {
+      void refreshCounts();
+    }
+  }, [loading, user, refreshCounts]);
 
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <BrowserRouter>
+      <Routes>
         <Route
           path="/"
           element={
@@ -162,6 +164,13 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AppRoutes />
     </AuthProvider>
   );
 }
