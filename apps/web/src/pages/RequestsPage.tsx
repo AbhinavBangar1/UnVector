@@ -28,6 +28,7 @@ import {
   type EvidenceDrawerTarget,
 } from "../components/EvidenceDrawer";
 import { HashChainModal } from "../components/HashChainModal";
+import { SelectField } from "../components/SelectField";
 import {
   api,
   type JobSnapshot,
@@ -371,18 +372,17 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
               >
                 Identifier Type
               </label>
-              <select
+              <SelectField
                 id="identifier-type"
                 value={identifierType}
-                onChange={(e) => setIdentifierType(e.target.value as IdentifierType)}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                {(Object.keys(IDENTIFIER_LABELS) as IdentifierType[]).map((key) => (
-                  <option key={key} value={key}>
-                    {IDENTIFIER_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                onChange={setIdentifierType}
+                options={(Object.keys(IDENTIFIER_LABELS) as IdentifierType[]).map(
+                  (key) => ({
+                    value: key,
+                    label: IDENTIFIER_LABELS[key],
+                  })
+                )}
+              />
             </div>
 
             <div className="md:col-span-4">
@@ -398,7 +398,7 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder={IDENTIFIER_PLACEHOLDERS[identifierType]}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)]"
+                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 font-mono text-[0.8125rem] text-[var(--uv-ink)] focus:border-[#0B0F17] focus:outline-none"
               />
             </div>
 
@@ -409,18 +409,15 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
               >
                 Scenario / Profile
               </label>
-              <select
+              <SelectField
                 id="scenario-profile"
                 value={chaosProfile}
-                onChange={(e) => setChaosProfile(e.target.value as ChaosProfile)}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                {CHAOS_PROFILE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setChaosProfile}
+                options={CHAOS_PROFILE_OPTIONS.map((opt) => ({
+                  value: opt.value,
+                  label: opt.label,
+                }))}
+              />
             </div>
 
             <div className="md:col-span-3">
@@ -430,18 +427,17 @@ export function RequestsPage({ counts, onRefreshCounts }: PageProps) {
               >
                 Jurisdiction
               </label>
-              <select
+              <SelectField
                 id="jurisdiction-select"
                 value={jurisdiction}
-                onChange={(e) => setJurisdiction(e.target.value as Jurisdiction)}
-                className="h-[40px] w-full rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                {(Object.keys(JURISDICTION_LABELS) as Jurisdiction[]).map((key) => (
-                  <option key={key} value={key}>
-                    {JURISDICTION_LABELS[key]}
-                  </option>
-                ))}
-              </select>
+                onChange={setJurisdiction}
+                options={(Object.keys(JURISDICTION_LABELS) as Jurisdiction[]).map(
+                  (key) => ({
+                    value: key,
+                    label: JURISDICTION_LABELS[key],
+                  })
+                )}
+              />
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1 md:col-span-12">
