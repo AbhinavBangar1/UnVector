@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { JobState } from "@unvector/shared";
 import { Download, Plus, Search } from "lucide-react";
 import { AppShell, type ShellCounts } from "../components/AppShell";
+import { SelectField } from "../components/SelectField";
 import { api, type JobRecord, type JobsListResponse } from "../lib/api";
 import {
   CHAOS_PROFILE_OPTIONS,
@@ -166,17 +167,17 @@ export function HistoryPage({ counts }: PageProps) {
           </div>
 
           <div className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-4">
-            <p className="text-[0.75rem] font-medium text-[var(--uv-muted)]">
-              Verified Empty
-            </p>
-            <div className="mt-1.5 flex items-baseline gap-2">
-              <p className="font-mono text-[1.5rem] font-semibold tracking-tight text-[var(--uv-emerald)]">
-                {kpis.certified}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[0.75rem] font-medium text-[var(--uv-muted)]">
+                Verified Empty
               </p>
               <span className="rounded-full border border-[#A7F3D0] bg-[var(--uv-emerald-tint)] px-2 py-0.5 font-mono text-[0.6875rem] font-medium text-[var(--uv-emerald)]">
                 {kpis.passRate}% pass rate
               </span>
             </div>
+            <p className="mt-1.5 font-mono text-[1.5rem] font-semibold tracking-tight text-[var(--uv-emerald)]">
+              {kpis.certified}
+            </p>
             <p className="mt-1 text-[0.75rem] text-[var(--uv-muted)]">
               Adversarial checks cleared
             </p>
@@ -247,18 +248,21 @@ export function HistoryPage({ counts }: PageProps) {
                 />
               </div>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                aria-label="Filter by request status"
-                className="h-[38px] rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 text-[0.8125rem] text-[var(--uv-ink)]"
-              >
-                <option value="ALL">All Statuses</option>
-                <option value="NEEDS_ACTION">Needs Action</option>
-                <option value="CERTIFIED">Verified Empty</option>
-                <option value="POLICY_GATED">Needs Approval</option>
-                <option value="QUARANTINED">Failed Check</option>
-              </select>
+              <div className="w-[158px]">
+                <SelectField
+                  id="history-status-filter"
+                  ariaLabel="Filter by request status"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    { value: "ALL", label: "All Statuses" },
+                    { value: "NEEDS_ACTION", label: "Needs Action" },
+                    { value: "CERTIFIED", label: "Verified Empty" },
+                    { value: "POLICY_GATED", label: "Needs Approval" },
+                    { value: "QUARANTINED", label: "Failed Check" },
+                  ]}
+                />
+              </div>
 
               <button
                 type="button"
