@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, Plus } from "lucide-react";
 import { AppShell, type ShellCounts } from "../components/AppShell";
+import { TerminalBlock } from "../components/TerminalBlock";
 import { api, type JobRecord } from "../lib/api";
 import { formatDateTime, shortHash } from "../lib/format";
 import {
@@ -119,15 +120,17 @@ function MetricsSection({
   );
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-[0.8125rem] font-semibold text-[var(--uv-ink)]">
-        {heading}
-      </h3>
+    <section className="divide-y divide-[var(--uv-border)] bg-[var(--uv-card)]">
+      <div className="bg-[var(--uv-subtle)] px-5 py-2.5">
+        <h3 className="text-[0.75rem] font-semibold uppercase tracking-[0.04em] text-[var(--uv-muted)]">
+          {heading}
+        </h3>
+      </div>
 
-      {/* 6-cell KPI Strip */}
-      <div className="grid grid-cols-2 divide-y divide-[var(--uv-border)] overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+      {/* 6-cell KPI Brick Strip */}
+      <div className="grid grid-cols-2 gap-px bg-[var(--uv-border)] sm:grid-cols-3 lg:grid-cols-6">
         {kpis.map((item) => (
-          <div key={item.label} className="px-4 py-3.5">
+          <div key={item.label} className="bg-[var(--uv-card)] px-4 py-3.5">
             <p className="text-[0.75rem] text-[var(--uv-muted)]">{item.label}</p>
             <p className="mt-1.5 text-[1.375rem] font-bold tracking-tight text-[var(--uv-ink)]">
               {item.value}
@@ -139,8 +142,8 @@ function MetricsSection({
         ))}
       </div>
 
-      {/* 14-day Stacked Bar Chart */}
-      <div className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-5">
+      {/* 14-day Stacked Bar Chart Brick */}
+      <div className="bg-[var(--uv-card)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h4 className="text-[0.875rem] font-semibold text-[var(--uv-ink)]">
@@ -204,6 +207,10 @@ export function ConsolePage({ counts }: PageProps) {
   const [newKeyName, setNewKeyName] = useState("");
   const [creatingKey, setCreatingKey] = useState(false);
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+  const [revealedKeysById, setRevealedKeysById] = useState<Record<string, string>>({});
+  const [copyingKeyId, setCopyingKeyId] = useState<string | null>(null);
+  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
 
   const [webhooks, setWebhooks] = useState<WebhookEntry[]>([]);
   const [addingWebhook, setAddingWebhook] = useState(false);
@@ -234,9 +241,6 @@ export function ConsolePage({ counts }: PageProps) {
       active = false;
     };
   }, []);
-
-  const currentTabMeta =
-    CONSOLE_TABS.find((t) => t.id === activeTab) ?? CONSOLE_TABS[0];
 
   const mergedRequestLogs = useMemo<ApiRequestLogEntry[]>(() => {
     const liveEntries: ApiRequestLogEntry[] = liveJobs
@@ -326,33 +330,59 @@ export function ConsolePage({ counts }: PageProps) {
     e.preventDefault();
     const label = newKeyName.trim();
     if (!label) return;
+    setKeyError(null);
     try {
       const res = await api.createDeveloperApiKey(label);
       setApiKeys((prev) => [res.apiKey, ...prev]);
+      setRevealedKeysById((prev) => ({ ...prev, [res.apiKey.id]: res.rawKey }));
       setCreatedRawKey(res.rawKey);
-    } catch {
-      const suffix = Math.random().toString(16).slice(2, 6);
-      setApiKeys((prev) => [
-        {
-          id: `key-${Date.now()}`,
-          name: label,
-          maskedKey: `uv_live_••••${suffix}`,
-          requests30d: "0",
-          lastUsed: "Just now",
-        },
-        ...prev,
-      ]);
+      setNewKeyName("");
+      setCreatingKey(false);
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : "Failed to create API key");
     }
-    setNewKeyName("");
-    setCreatingKey(false);
+  };
+
+  const handleCopyApiKey = async (id: string) => {
+    setKeyError(null);
+    let rawKey = revealedKeysById[id];
+    if (!rawKey) {
+      setCopyingKeyId(id);
+      try {
+        const res = await api.revealDeveloperApiKey(id);
+        rawKey = res.rawKey;
+        setRevealedKeysById((prev) => ({ ...prev, [id]: rawKey }));
+      } catch (err) {
+        setKeyError(err instanceof Error ? err.message : "Unable to copy API key");
+        return;
+      } finally {
+        setCopyingKeyId(null);
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(rawKey);
+      setCopiedKeyId(id);
+      window.setTimeout(() => {
+        setCopiedKeyId((prev) => (prev === id ? null : prev));
+      }, 2000);
+    } catch {
+      setKeyError("Clipboard copy failed. Try again.");
+    }
   };
 
   const handleRevokeKey = async (id: string) => {
-    setApiKeys((prev) => prev.filter((k) => k.id !== id));
+    setKeyError(null);
     try {
       await api.revokeDeveloperApiKey(id);
-    } catch {
-      // Keep optimistic removal in offline mode.
+      setApiKeys((prev) => prev.filter((k) => k.id !== id));
+      setRevealedKeysById((prev) => {
+        if (!(id in prev)) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : "Failed to revoke API key");
     }
   };
 
@@ -367,20 +397,13 @@ export function ConsolePage({ counts }: PageProps) {
       );
       setWebhooks((prev) => [res.webhook, ...prev]);
       setWebhookNotice(`Registered webhook ${res.webhook.endpoint}`);
-    } catch {
-      setWebhooks((prev) => [
-        {
-          id: `wh-${Date.now()}`,
-          endpoint,
-          events: newWebhookEvents.trim() || "job.needs_action, job.certified",
-          secret: "whsec_••••demo",
-          deliveryRate: "100%",
-        },
-        ...prev,
-      ]);
+      setNewWebhookUrl("");
+      setAddingWebhook(false);
+    } catch (err) {
+      setWebhookNotice(
+        err instanceof Error ? err.message : "Failed to register webhook"
+      );
     }
-    setNewWebhookUrl("");
-    setAddingWebhook(false);
   };
 
   const handleTestWebhook = async (id: string) => {
@@ -432,46 +455,37 @@ export function ConsolePage({ counts }: PageProps) {
       title="Developer Console"
       counts={counts}
     >
-      {/* Center-aligned Console Container matching Penpot 12–16 */}
-      <div className="mx-auto max-w-[1020px] space-y-6">
-        {/* Heading + 5-Tab Underline Sub-Nav */}
-        <div>
-          <h2 className="text-[1.3125rem] font-bold tracking-[-0.015em] text-[var(--uv-ink)]">
-            {currentTabMeta.title}
-          </h2>
-          <p className="mt-0.5 text-[0.8125rem] text-[var(--uv-muted)]">
-            {currentTabMeta.subtitle}
-          </p>
-
-          <nav
-            aria-label="Developer console sections"
-            className="mt-4 flex flex-wrap gap-6 border-b border-[var(--uv-border)]"
-          >
-            {CONSOLE_TABS.map((tab) => {
-              const isAct = tab.id === activeTab;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  aria-current={isAct ? "page" : undefined}
-                  className={[
-                    "-mb-px border-b-2 pb-2.5 pt-1 text-[0.84375rem] transition-colors",
-                    isAct
-                      ? "border-[var(--uv-ink)] font-semibold text-[var(--uv-ink)]"
-                      : "border-transparent font-medium text-[var(--uv-muted)] hover:text-[var(--uv-ink)]",
-                  ].join(" ")}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+      {/* Flush Brick Console Container */}
+      <div className="divide-y divide-[var(--uv-border)] border-b border-[var(--uv-border)] bg-[var(--uv-card)]">
+        {/* 5-Tab Underline Sub-Nav */}
+        <nav
+          aria-label="Developer console sections"
+          className="flex flex-wrap gap-6 bg-[var(--uv-card)] px-5 pt-2"
+        >
+          {CONSOLE_TABS.map((tab) => {
+            const isAct = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-current={isAct ? "page" : undefined}
+                className={[
+                  "-mb-px border-b-2 pb-2.5 pt-1 text-[0.84375rem] transition-colors",
+                  isAct
+                    ? "border-[var(--uv-ink)] font-semibold text-[var(--uv-ink)]"
+                    : "border-transparent font-medium text-[var(--uv-muted)] hover:text-[var(--uv-ink)]",
+                ].join(" ")}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
 
         {/* Tab 1: Metrics */}
         {activeTab === "metrics" && (
-          <div className="space-y-8">
+          <div className="divide-y divide-[var(--uv-border)]">
             <MetricsSection
               heading="REST API"
               kpis={restMetrics.kpis}
@@ -489,8 +503,8 @@ export function ConsolePage({ counts }: PageProps) {
 
         {/* Tab 2: Logs */}
         {activeTab === "logs" && (
-          <div className="space-y-6">
-            <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+          <div className="divide-y divide-[var(--uv-border)]">
+            <section className="overflow-hidden bg-[var(--uv-card)]">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--uv-border)] px-5 py-4">
                 <div>
                   <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
@@ -515,14 +529,14 @@ export function ConsolePage({ counts }: PageProps) {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left">
+                <table className="w-full min-w-[680px] border-collapse text-center">
                   <thead>
                     <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                       <th className="px-5 py-2.5">Status</th>
                       <th className="px-4 py-2.5">Request</th>
                       <th className="px-4 py-2.5">Subject</th>
                       <th className="px-4 py-2.5">Result</th>
-                      <th className="px-5 py-2.5 text-right">When</th>
+                      <th className="w-[14%] px-4 py-2.5 text-center">When</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -557,7 +571,7 @@ export function ConsolePage({ counts }: PageProps) {
                             {row.subjectHash}
                           </td>
                           <td className="px-4 py-3 text-[#374151]">{row.result}</td>
-                          <td className="px-5 py-3 text-right text-[var(--uv-ink-soft)]">
+                          <td className="px-4 py-3 text-center text-[var(--uv-ink-soft)]">
                             {row.when}
                           </td>
                         </tr>
@@ -569,7 +583,7 @@ export function ConsolePage({ counts }: PageProps) {
               </div>
             </section>
 
-            <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+            <section className="overflow-hidden bg-[var(--uv-card)]">
               <div className="border-b border-[var(--uv-border)] px-5 py-4">
                 <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
                   Recent agent activity
@@ -580,13 +594,13 @@ export function ConsolePage({ counts }: PageProps) {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left">
+                <table className="w-full min-w-[680px] border-collapse text-center">
                   <thead>
                     <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                       <th className="px-5 py-2.5">Agent</th>
                       <th className="px-4 py-2.5">Tool</th>
                       <th className="px-4 py-2.5">Outcome</th>
-                      <th className="px-5 py-2.5 text-right">When</th>
+                      <th className="w-[14%] px-4 py-2.5 text-center">When</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -613,7 +627,7 @@ export function ConsolePage({ counts }: PageProps) {
                             {row.outcome}
                           </span>
                         </td>
-                        <td className="px-5 py-3 text-right text-[var(--uv-ink-soft)]">
+                        <td className="px-4 py-3 text-center text-[var(--uv-ink-soft)]">
                           {row.when}
                         </td>
                       </tr>
@@ -628,7 +642,7 @@ export function ConsolePage({ counts }: PageProps) {
 
         {/* Tab 3: API keys */}
         {activeTab === "api-keys" && (
-          <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+          <section className="overflow-hidden bg-[var(--uv-card)]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--uv-border)] px-5 py-4">
               <div>
                 <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
@@ -647,6 +661,12 @@ export function ConsolePage({ counts }: PageProps) {
                 <span>Create key</span>
               </button>
             </div>
+
+            {keyError && (
+              <div className="border-b border-[#FECACA] bg-[var(--uv-red-tint)] px-5 py-2.5 text-[0.78125rem] text-[var(--uv-red)]">
+                {keyError}
+              </div>
+            )}
 
             {createdRawKey && (
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#A7F3D0] bg-[var(--uv-emerald-tint)] px-5 py-3 text-[0.78125rem] text-[#067647]">
@@ -697,42 +717,90 @@ export function ConsolePage({ counts }: PageProps) {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] border-collapse text-left">
+              <table className="w-full min-w-[680px] border-collapse text-center">
                 <thead>
                   <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                     <th className="px-5 py-2.5">Name</th>
                     <th className="px-4 py-2.5">Key</th>
                     <th className="px-4 py-2.5">Requests, 30 days</th>
                     <th className="px-4 py-2.5">Last used</th>
-                    <th className="px-5 py-2.5 text-right" />
+                    <th className="w-[20%] px-4 py-2.5 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                  {apiKeys.map((k) => (
-                    <tr key={k.id} className="hover:bg-[var(--uv-subtle)]/60">
-                      <td className="px-5 py-3.5 font-semibold text-[var(--uv-ink)]">
-                        {k.name}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink)]">
-                        {k.maskedKey}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--uv-ink)]">
-                        {k.requests30d}
-                      </td>
-                      <td className="px-4 py-3.5 text-[var(--uv-ink)]">
-                        {k.lastUsed}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleRevokeKey(k.id)}
-                          className="inline-flex min-h-[32px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 py-1 text-[0.75rem] font-medium text-[#B91C1C] hover:bg-[var(--uv-red-tint)]"
-                        >
-                          Revoke
-                        </button>
+                  {apiKeys.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-5 py-8 text-center text-[0.8125rem] text-[var(--uv-muted)]"
+                      >
+                        No API keys created yet. Click <strong>Create key</strong> to mint a bearer token for <code>/api/v1/erasure</code>.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    apiKeys.map((k) => {
+                      const isCopied = copiedKeyId === k.id;
+                      const isCopying = copyingKeyId === k.id;
+                      return (
+                        <tr key={k.id} className="hover:bg-[var(--uv-subtle)]/60">
+                          <td className="px-5 py-3.5 font-semibold text-[var(--uv-ink)]">
+                            {k.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-[0.78125rem] text-[var(--uv-ink)]">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyApiKey(k.id)}
+                              disabled={isCopying}
+                              title="Click to copy full API key"
+                              className="inline-flex items-center gap-1.5 rounded-[5px] px-2 py-1 text-[0.78125rem] text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)] disabled:opacity-60"
+                            >
+                              <span>{k.maskedKey}</span>
+                              {isCopied ? (
+                                <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5 text-[var(--uv-muted)]" />
+                              )}
+                            </button>
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--uv-ink)]">
+                            {k.requests30d}
+                          </td>
+                          <td className="px-4 py-3.5 text-[var(--uv-ink)]">
+                            {k.lastUsed}
+                          </td>
+                          <td className="px-4 py-3.5 text-center">
+                            <div className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyApiKey(k.id)}
+                                disabled={isCopying}
+                                className="inline-flex min-h-[32px] items-center gap-1.5 rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)] disabled:opacity-60"
+                              >
+                                {isCopied ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5 text-[#15803D]" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3.5 w-3.5" />
+                                    {isCopying ? "Copying..." : "Copy key"}
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeKey(k.id)}
+                                className="inline-flex min-h-[32px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-3 py-1 text-[0.75rem] font-medium text-[#B91C1C] hover:bg-[var(--uv-red-tint)]"
+                              >
+                                Revoke
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -741,7 +809,7 @@ export function ConsolePage({ counts }: PageProps) {
 
         {/* Tab 4: Webhooks */}
         {activeTab === "webhooks" && (
-          <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+          <section className="overflow-hidden bg-[var(--uv-card)]">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--uv-border)] px-5 py-4">
               <div>
                 <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
@@ -806,55 +874,66 @@ export function ConsolePage({ counts }: PageProps) {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left">
+              <table className="w-full min-w-[760px] border-collapse text-center">
                 <thead>
                   <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                     <th className="px-5 py-2.5">Endpoint</th>
                     <th className="px-4 py-2.5">Events</th>
                     <th className="px-4 py-2.5">Secret</th>
                     <th className="px-4 py-2.5">Delivery</th>
-                    <th className="px-5 py-2.5 text-right">Actions</th>
+                    <th className="w-[16%] px-4 py-2.5 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
-                  {webhooks.map((wh) => (
-                    <tr key={wh.id} className="hover:bg-[var(--uv-subtle)]/60">
-                      <td className="px-5 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink)]">
-                        {wh.endpoint}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="inline-block rounded-[5px] bg-[var(--uv-blue-tint)] px-2.5 py-0.5 text-[0.71875rem] font-medium text-[#1D4ED8]">
-                          {wh.events}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink-soft)]">
-                        {wh.secret}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span className="inline-block rounded-[5px] bg-[var(--uv-emerald-tint)] px-2.5 py-0.5 text-[0.71875rem] font-medium text-[#067647]">
-                          {wh.deliveryRate}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleTestWebhook(wh.id)}
-                            className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink-soft)] hover:bg-[var(--uv-subtle)]"
-                          >
-                            Test
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteWebhook(wh.id)}
-                            className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[#B91C1C] hover:bg-[var(--uv-red-tint)]"
-                          >
-                            Remove
-                          </button>
-                        </div>
+                  {webhooks.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="px-5 py-8 text-center text-[0.8125rem] text-[var(--uv-muted)]"
+                      >
+                        No webhook endpoints configured yet. Click <strong>Add endpoint</strong> to subscribe to job events.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    webhooks.map((wh) => (
+                      <tr key={wh.id} className="hover:bg-[var(--uv-subtle)]/60">
+                        <td className="px-5 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink)]">
+                          {wh.endpoint}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="inline-block rounded-[5px] bg-[var(--uv-blue-tint)] px-2.5 py-0.5 text-[0.71875rem] font-medium text-[#1D4ED8]">
+                            {wh.events}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[0.78125rem] text-[var(--uv-ink-soft)]">
+                          {wh.secret}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span className="inline-block rounded-[5px] bg-[var(--uv-emerald-tint)] px-2.5 py-0.5 text-[0.71875rem] font-medium text-[#067647]">
+                            {wh.deliveryRate}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleTestWebhook(wh.id)}
+                              className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink-soft)] hover:bg-[var(--uv-subtle)]"
+                            >
+                              Test
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWebhook(wh.id)}
+                              className="inline-flex min-h-[30px] items-center rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[#B91C1C] hover:bg-[var(--uv-red-tint)]"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -863,12 +942,12 @@ export function ConsolePage({ counts }: PageProps) {
 
         {/* Tab 5: MCP server */}
         {activeTab === "mcp-server" && (
-          <div className="space-y-5">
-            <div className="rounded-[8px] border border-[#FDE68A] bg-[var(--uv-amber-tint)] px-4 py-3 text-[0.78125rem] text-[#92400E]">
+          <div className="divide-y divide-[var(--uv-border)]">
+            <div className="bg-[var(--uv-amber-tint)] px-5 py-3 text-[0.78125rem] text-[#92400E]">
               Legal-hold approvals and purges need a person. Agents cannot perform them.
             </div>
 
-            <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+            <section className="overflow-hidden bg-[var(--uv-card)]">
               <div className="border-b border-[var(--uv-border)] px-5 py-4">
                 <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
                   Agent tools
@@ -879,13 +958,13 @@ export function ConsolePage({ counts }: PageProps) {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left">
+                <table className="w-full min-w-[700px] border-collapse text-center">
                   <thead>
                     <tr className="border-b border-[var(--uv-border)] text-[0.75rem] font-medium text-[var(--uv-muted)]">
                       <th className="px-5 py-2.5">Tool</th>
                       <th className="px-4 py-2.5">Access</th>
                       <th className="px-4 py-2.5">What it does</th>
-                      <th className="px-5 py-2.5 text-right">Enabled</th>
+                      <th className="w-[12%] px-4 py-2.5 text-center">Enabled</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -911,7 +990,7 @@ export function ConsolePage({ counts }: PageProps) {
                         <td className="px-4 py-3 text-[#374151]">
                           {tool.description}
                         </td>
-                        <td className="px-5 py-3 text-right">
+                        <td className="px-4 py-3 text-center">
                           {tool.locked ? (
                             <span className="text-[0.78125rem] text-[var(--uv-muted)]">
                               Locked
@@ -923,7 +1002,7 @@ export function ConsolePage({ counts }: PageProps) {
                               aria-checked={tool.enabled}
                               aria-label={`Toggle ${tool.name}`}
                               onClick={() => handleToggleMcpTool(tool.id)}
-                              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-end"
+                              className="inline-flex min-h-[36px] min-w-[44px] items-center justify-center"
                             >
                               <span
                                 className={[
@@ -950,38 +1029,49 @@ export function ConsolePage({ counts }: PageProps) {
               </div>
             </section>
 
-            <section className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className="grid grid-cols-1 gap-px bg-[var(--uv-border)] lg:grid-cols-12">
+              <div className="flex flex-col justify-between gap-4 bg-[var(--uv-card)] p-5 lg:col-span-5">
                 <div>
                   <h3 className="text-[0.90625rem] font-semibold text-[var(--uv-ink)]">
                     Connect a client
                   </h3>
-                  <p className="text-[0.75rem] text-[var(--uv-muted)]">
-                    Add this to your MCP client settings
+                  <p className="mt-1 text-[0.8125rem] leading-relaxed text-[var(--uv-muted)]">
+                    Add this entry to your MCP client settings (Claude Desktop, Cursor, or any
+                    stdio-compatible agent runner).
                   </p>
+                  <ul className="mt-3 space-y-1 text-[0.75rem] text-[var(--uv-ink-soft)]">
+                    <li>1. Paste under <code className="font-mono">mcpServers</code> in your config JSON.</li>
+                    <li>2. Set <code className="font-mono">UNVECTOR_API_KEY</code> to your workspace key.</li>
+                    <li>3. Agents can scan and request erasures; approvals stay human-gated.</li>
+                  </ul>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopyConfig}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-3 py-1.5 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
-                >
-                  {copiedConfig ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-[var(--uv-emerald)]" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      <span>Copy config</span>
-                    </>
-                  )}
-                </button>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={handleCopyConfig}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-3 py-1.5 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
+                  >
+                    {copiedConfig ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-[var(--uv-emerald)]" />
+                        <span>Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Copy config</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <pre className="mt-4 overflow-x-auto rounded-[8px] bg-[#0B0F17] p-4 font-mono text-[0.78125rem] leading-[1.6] text-[#E5E7EB]">
-                {MCP_CLIENT_CONFIG_SNIPPET}
-              </pre>
+              <div className="bg-[var(--uv-subtle)] p-5 lg:col-span-7">
+                <TerminalBlock title="mcp-servers.json">
+                  {MCP_CLIENT_CONFIG_SNIPPET}
+                </TerminalBlock>
+              </div>
             </section>
           </div>
         )}

@@ -292,7 +292,7 @@ export function HistoryPage({ counts }: PageProps) {
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-left">
+            <table className="w-full min-w-[820px] border-collapse text-center">
               <thead>
                 <tr className="border-b border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[0.6875rem] font-semibold uppercase tracking-[0.05em] text-[var(--uv-muted)]">
                   <th className="px-5 py-3">Subject Key</th>
@@ -301,7 +301,7 @@ export function HistoryPage({ counts }: PageProps) {
                   <th className="px-4 py-3">Outcome</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3 text-left">Actions</th>
+                  <th className="w-[230px] whitespace-nowrap px-4 py-3 text-center">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -342,8 +342,8 @@ export function HistoryPage({ counts }: PageProps) {
                         key={job.id}
                         className="transition-colors hover:bg-[var(--uv-subtle)]/65"
                       >
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-2">
+                        <td className="px-5 py-3.5 text-center">
+                          <div className="flex items-center justify-center gap-2">
                             <span className="font-mono text-[0.75rem] font-medium text-[var(--uv-ink)]">
                               {shortHash(job.subjectHash, 12, 6)}
                             </span>
@@ -384,24 +384,24 @@ export function HistoryPage({ counts }: PageProps) {
                         <td className="px-4 py-3.5 font-mono text-[0.75rem] text-[var(--uv-muted)]">
                           {formatDateTime(job.createdAt)}
                         </td>
-                        <td className="px-4 py-3.5">
-                          <div className="inline-flex items-center gap-2">
+                        <td className="px-4 py-3.5 text-center">
+                          <div className="inline-flex items-center justify-center gap-2 whitespace-nowrap">
                             <Link
                               to={`/requests/${job.id}`}
-                              className="inline-flex min-h-[34px] items-center rounded-[6px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
+                              className="inline-flex min-h-[34px] shrink-0 items-center whitespace-nowrap rounded-[6px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
                             >
                               {primaryActionLabel}
                             </Link>
 
                             {job.state === "CERTIFIED" && (
-                              <a
-                                href={api.certificatePdfUrl(job.id)}
-                                download={`unvector-certificate-${job.id}.pdf`}
-                                className="inline-flex min-h-[34px] items-center gap-1 rounded-[6px] bg-[var(--uv-brand)] px-2.5 py-1 text-[0.75rem] font-medium text-white hover:bg-[#1E2430]"
+                              <button
+                                type="button"
+                                onClick={() => void api.downloadCertificatePdf(job.id)}
+                                className="inline-flex min-h-[34px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] bg-[var(--uv-brand)] px-2.5 py-1 text-[0.75rem] font-medium text-white hover:bg-[#1E2430]"
                               >
-                                <Download className="h-3 w-3" />
+                                <Download className="h-3 w-3 shrink-0" />
                                 <span>Download PDF</span>
-                              </a>
+                              </button>
                             )}
                           </div>
                         </td>

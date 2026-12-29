@@ -235,7 +235,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
         {/* Policy Rules Registry Table */}
         <section className="overflow-hidden bg-[var(--uv-card)]">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[820px] border-collapse text-left">
+            <table className="w-full min-w-[820px] border-collapse text-center">
               <thead>
                 <tr className="border-b border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[0.6875rem] font-semibold uppercase tracking-[0.05em] text-[var(--uv-muted)]">
                   <th className="px-5 py-3">Rule ID</th>
@@ -243,7 +243,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                   <th className="px-4 py-3">Action</th>
                   <th className="px-4 py-3">Legal Basis</th>
                   <th className="px-4 py-3">HITL Required</th>
-                  <th className="px-4 py-3 text-left">Status</th>
+                  <th className="w-[12%] px-4 py-3 text-center">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -305,7 +305,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-left">
+                        <td className="px-4 py-3.5 text-center">
                           <button
                             type="button"
                             role="switch"
@@ -313,7 +313,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                             aria-label={`Toggle ${rule.ruleId}`}
                             disabled={togglingRuleId === rule.ruleId}
                             onClick={(e) => handleToggleRule(e, rule)}
-                            className="inline-flex min-h-[40px] min-w-[44px] items-center justify-start disabled:opacity-50"
+                            className="inline-flex min-h-[40px] min-w-[44px] items-center justify-center disabled:opacity-50"
                           >
                             <span
                               className={[

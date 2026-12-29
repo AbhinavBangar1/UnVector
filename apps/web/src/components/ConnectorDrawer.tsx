@@ -119,7 +119,12 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
     setError(null);
     try {
       const res = await api.testIntegration(current.id);
-      setTestResult(res);
+      const probe = res.probe ?? {
+        ok: Boolean(res.ok),
+        latencyMs: res.latencyMs ?? 0,
+        detail: res.detail ?? res.message,
+      };
+      setTestResult(probe);
       await onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Health check failed");

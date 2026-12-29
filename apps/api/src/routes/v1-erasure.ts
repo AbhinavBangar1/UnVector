@@ -7,33 +7,36 @@ import { verifyTraceChain } from "../crypto/hash-chain.js";
 import { verifySignedReceipt } from "../crypto/receipt-signer.js";
 import type { JobSnapshot, LedgerStore } from "../engine/ledger-store.js";
 import type { ErasureOrchestrator } from "../engine/orchestrator.js";
+import { verifyAndTrackBearerKey } from "../lib/api-keys.js";
 
 export type PublicJobStatus = "COMPLETED" | "NEEDS_ACTION" | "FAILED_CHECK";
 
 /**
- * Constant-time Bearer token middleware protecting `/api/v1/erasure/*`.
+ * Constant-time & DB-backed Bearer token middleware protecting `/api/v1/erasure/*`.
  */
-export function requireApiKey(req: Request, res: Response, next: NextFunction): void {
-  const header = req.header("authorization") ?? "";
-  const match = header.match(/^Bearer\s+(.+)$/i);
-  const supplied = match?.[1]?.trim() ?? "";
+export async function requireApiKey(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const header = req.header("authorization") ?? "";
+    const match = header.match(/^Bearer\s+(.+)$/i);
+    const supplied = match?.[1]?.trim() ?? "";
 
-  const expectedBuf = Buffer.from(env.UNVECTOR_API_KEY, "utf8");
-  const suppliedBuf = Buffer.from(supplied, "utf8");
+    const verified = await verifyAndTrackBearerKey(supplied);
+    if (!verified) {
+      res.status(401).json({
+        error: "UNAUTHORIZED",
+        message: "Missing or invalid Bearer API key",
+      });
+      return;
+    }
 
-  const valid =
-    suppliedBuf.length === expectedBuf.length &&
-    crypto.timingSafeEqual(suppliedBuf, expectedBuf);
-
-  if (!valid) {
-    res.status(401).json({
-      error: "UNAUTHORIZED",
-      message: "Missing or invalid Bearer API key",
-    });
-    return;
+    next();
+  } catch (err) {
+    next(err);
   }
-
-  next();
 }
 
 export function mapPublicStatus(snapshot: JobSnapshot): PublicJobStatus {

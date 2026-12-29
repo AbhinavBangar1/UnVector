@@ -4,6 +4,13 @@ import { z } from "zod";
 import { env } from "../config/env.js";
 import type { LedgerStore } from "../engine/ledger-store.js";
 import { DEFAULT_WORKSPACE_ID } from "../integrations/registry.js";
+import {
+  createDeveloperApiKey,
+  listDeveloperApiKeys,
+  revealDeveloperApiKey,
+  revokeDeveloperApiKey,
+} from "../lib/api-keys.js";
+import { cacheGetOrSet } from "../lib/cache.js";
 
 export interface DeveloperApiKey {
   id: string;
@@ -50,51 +57,7 @@ const ToggleToolSchema = z.object({
 export function createDevelopersRouter(ledger: LedgerStore): Router {
   const router = Router();
 
-  const apiKeys: DeveloperApiKey[] = [
-    {
-      id: "key-prod",
-      name: "Production",
-      maskedKey: `uv_live_••••${env.UNVECTOR_API_KEY.slice(-4)}`,
-      requests30d: "4,820",
-      lastUsed: "2m ago",
-      createdAt: new Date(Date.now() - 14 * 86_400_000).toISOString(),
-    },
-    {
-      id: "key-stg",
-      name: "Staging",
-      maskedKey: "uv_test_••••9f1a",
-      requests30d: "1,140",
-      lastUsed: "1h ago",
-      createdAt: new Date(Date.now() - 28 * 86_400_000).toISOString(),
-    },
-    {
-      id: "key-mcp",
-      name: "MCP Copilot",
-      maskedKey: "uv_live_••••c308",
-      requests30d: "312",
-      lastUsed: "9m ago",
-      createdAt: new Date(Date.now() - 7 * 86_400_000).toISOString(),
-    },
-  ];
-
-  const webhooks: DeveloperWebhook[] = [
-    {
-      id: "wh-prod",
-      endpoint: "https://api.acmecorp.com/webhooks/unvector",
-      events: "job.needs_action, job.certified",
-      secret: "whsec_••••4821",
-      deliveryRate: "99.8%",
-      createdAt: new Date(Date.now() - 21 * 86_400_000).toISOString(),
-    },
-    {
-      id: "wh-legal",
-      endpoint: "https://hooks.acmecorp.com/legal-holds",
-      events: "quarantine.detected",
-      secret: "whsec_••••9d14",
-      deliveryRate: "100%",
-      createdAt: new Date(Date.now() - 10 * 86_400_000).toISOString(),
-    },
-  ];
+  const webhooks: DeveloperWebhook[] = [];
 
   const mcpTools: DeveloperMcpTool[] = [
     {
@@ -150,7 +113,14 @@ export function createDevelopersRouter(ledger: LedgerStore): Router {
   ];
 
   router.get("/overview", async (_req: Request, res: Response) => {
-    const jobs = await ledger.listJobs(DEFAULT_WORKSPACE_ID);
+    const [jobs, apiKeys] = await Promise.all([
+      cacheGetOrSet(
+        `jobs:list:${DEFAULT_WORKSPACE_ID}`,
+        120,
+        () => ledger.listJobs(DEFAULT_WORKSPACE_ID)
+      ),
+      listDeveloperApiKeys(DEFAULT_WORKSPACE_ID),
+    ]);
     const apiJobs = jobs.filter((j) => j.origin === "API");
     const mcpJobs = jobs.filter((j) => j.origin === "MCP");
     const certifiedCount = jobs.filter((j) => j.state === "CERTIFIED").length;
@@ -172,28 +142,39 @@ export function createDevelopersRouter(ledger: LedgerStore): Router {
     });
   });
 
-  router.post("/api-keys", (req: Request, res: Response) => {
+  router.post("/api-keys", async (req: Request, res: Response) => {
     const parsed = CreateApiKeySchema.parse(req.body);
-    const rawKey = `uv_live_${crypto.randomBytes(16).toString("hex")}`;
-    const entry: DeveloperApiKey = {
-      id: `key-${crypto.randomUUID().slice(0, 8)}`,
-      name: parsed.name,
-      maskedKey: `uv_live_••••${rawKey.slice(-4)}`,
-      requests30d: "0",
-      lastUsed: "Just now",
-      createdAt: new Date().toISOString(),
-    };
-    apiKeys.unshift(entry);
-    res.status(201).json({ apiKey: entry, rawKey });
+    const { apiKey, rawKey } = await createDeveloperApiKey(
+      DEFAULT_WORKSPACE_ID,
+      parsed.name
+    );
+    res.status(201).json({ apiKey, rawKey });
   });
 
-  router.delete("/api-keys/:id", (req: Request, res: Response) => {
-    const idx = apiKeys.findIndex((k) => k.id === req.params.id);
-    if (idx === -1) {
+  router.get("/api-keys/:id/reveal", async (req: Request, res: Response) => {
+    const rawKey = await revealDeveloperApiKey(
+      DEFAULT_WORKSPACE_ID,
+      String(req.params.id)
+    );
+    if (!rawKey) {
+      res.status(404).json({
+        error: "API_KEY_NOT_REVEALABLE",
+        message: "API key not found or was created before key recovery was enabled.",
+      });
+      return;
+    }
+    res.json({ rawKey });
+  });
+
+  router.delete("/api-keys/:id", async (req: Request, res: Response) => {
+    const ok = await revokeDeveloperApiKey(
+      DEFAULT_WORKSPACE_ID,
+      String(req.params.id)
+    );
+    if (!ok) {
       res.status(404).json({ error: "API_KEY_NOT_FOUND" });
       return;
     }
-    apiKeys.splice(idx, 1);
     res.status(204).send();
   });
 

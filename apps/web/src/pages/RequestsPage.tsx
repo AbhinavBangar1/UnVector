@@ -668,14 +668,14 @@ function JobDetailsPanel({
               )}
 
               {isCertified && snapshot ? (
-                <a
-                  href={api.certificatePdfUrl(snapshot.job.id)}
-                  download={`unvector-certificate-${snapshot.job.id}.pdf`}
+                <button
+                  type="button"
+                  onClick={() => void api.downloadCertificatePdf(snapshot.job.id)}
                   className="inline-flex min-h-[38px] items-center gap-1.5 rounded-[6px] bg-[var(--uv-brand)] px-4 py-2 text-[0.8125rem] font-medium text-white hover:bg-[#1E2430]"
                 >
                   <Download className="h-4 w-4" />
                   <span>Download Signed PDF</span>
-                </a>
+                </button>
               ) : (
                 <button
                   type="button"

@@ -137,7 +137,7 @@ export async function cacheGetOrSet<T>(
   if (l2 !== null) {
     memoryCache.set(key, {
       json: l2,
-      expiresAt: now + Math.min(ttlSeconds, 15) * 1000,
+      expiresAt: now + Math.min(ttlSeconds, 120) * 1000,
     });
     return JSON.parse(l2) as T;
   }
@@ -146,9 +146,9 @@ export async function cacheGetOrSet<T>(
   const serialized = JSON.stringify(fresh);
   memoryCache.set(key, {
     json: serialized,
-    expiresAt: now + Math.min(ttlSeconds, 15) * 1000,
+    expiresAt: now + Math.min(ttlSeconds, 120) * 1000,
   });
-  void writeRemote(key, serialized, ttlSeconds);
+  void writeRemote(key, serialized, Math.max(ttlSeconds, 120));
   return fresh;
 }
 

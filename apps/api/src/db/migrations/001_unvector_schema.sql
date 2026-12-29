@@ -260,6 +260,23 @@ CREATE TABLE IF NOT EXISTS async_verification_tasks (
 
 CREATE INDEX IF NOT EXISTS idx_async_verify_job ON async_verification_tasks(job_id);
 
+CREATE TABLE IF NOT EXISTS developer_api_keys (
+  id TEXT PRIMARY KEY,
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  masked_key TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  encrypted_key TEXT,
+  request_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_developer_api_keys_ws
+  ON developer_api_keys(workspace_id, created_at DESC)
+  WHERE revoked_at IS NULL;
+
 -- 11. Bootstrap Default Workspace & 15 Compliance Policy Rules
 INSERT INTO workspaces (id, name, slug, pepper_version)
 VALUES ('00000000-0000-0000-0000-000000000001'::uuid, 'Acme Corp.', 'acme-prod', 'v1')

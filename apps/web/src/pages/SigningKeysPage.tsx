@@ -8,6 +8,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { AppShell, type ShellCounts } from "../components/AppShell";
+import { TerminalBlock } from "../components/TerminalBlock";
 import {
   api,
   type PublicSigningKeyInfo,
@@ -149,15 +150,15 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
         </button>
       }
     >
-      <div className="space-y-5">
+      <div className="divide-y divide-[var(--uv-border)] border-b border-[var(--uv-border)] bg-[var(--uv-card)]">
         {error && (
-          <div className="rounded-[8px] border border-[#FCD34D] bg-[var(--uv-amber-tint)] px-4 py-2.5 text-[0.8125rem] text-[#92400E]">
+          <div className="bg-[var(--uv-amber-tint)] px-5 py-2.5 text-[0.8125rem] text-[#92400E]">
             {error}
           </div>
         )}
 
         {confirmRotate && !offline && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#FCD34D] bg-[var(--uv-amber-tint)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[var(--uv-amber-tint)] px-5 py-3.5">
             <div className="text-[0.8125rem] text-[#78350F]">
               <strong>Confirm Ed25519 Key Rotation:</strong> Previous public keys remain in the
               audit ledger to verify historical certificates, while new certificates will use the
@@ -184,9 +185,9 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
           </div>
         )}
 
-        {/* Active Signing Key Card */}
-        <section className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--uv-border)] pb-4">
+        {/* Active Signing Key Brick */}
+        <section className="divide-y divide-[var(--uv-border)] bg-[var(--uv-card)]">
+          <div className="flex flex-wrap items-start justify-between gap-3 p-5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[var(--uv-ink)]">
                 <KeyRound className="h-4.5 w-4.5" />
@@ -227,26 +228,26 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
             </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5">
+          <div className="grid grid-cols-1 gap-px bg-[var(--uv-border)] sm:grid-cols-2 lg:grid-cols-4">
+            <div className="bg-[var(--uv-subtle)] p-4">
               <p className="text-[0.75rem] text-[var(--uv-muted)]">Algorithm</p>
               <p className="mt-1 font-mono text-[0.875rem] font-semibold text-[var(--uv-ink)]">
                 {activeKey.algorithm}
               </p>
             </div>
-            <div className="rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5">
+            <div className="bg-[var(--uv-subtle)] p-4">
               <p className="text-[0.75rem] text-[var(--uv-muted)]">Created Date</p>
               <p className="mt-1 font-mono text-[0.875rem] font-semibold text-[var(--uv-ink)]">
                 {formatDateTime(activeKey.createdAt)}
               </p>
             </div>
-            <div className="rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5">
+            <div className="bg-[var(--uv-subtle)] p-4">
               <p className="text-[0.75rem] text-[var(--uv-muted)]">Certificates Signed</p>
               <p className="mt-1 font-mono text-[0.875rem] font-semibold text-[var(--uv-ink)]">
                 {activeKey.certsSigned}
               </p>
             </div>
-            <div className="rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5">
+            <div className="bg-[var(--uv-subtle)] p-4">
               <p className="text-[0.75rem] text-[var(--uv-muted)]">SHA-256 Fingerprint</p>
               <button
                 type="button"
@@ -264,17 +265,17 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="lg:col-span-7">
+          <div className="grid grid-cols-1 gap-px bg-[var(--uv-border)] lg:grid-cols-12">
+            <div className="bg-[var(--uv-card)] p-5 lg:col-span-7">
               <p className="mb-1.5 text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--uv-muted)]">
                 Ed25519 Public Key (PEM)
               </p>
-              <pre className="overflow-x-auto rounded-[8px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5 font-mono text-[0.75rem] leading-relaxed text-[var(--uv-ink)]">
+              <pre className="overflow-x-auto rounded-[6px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-3.5 font-mono text-[0.75rem] leading-relaxed text-[var(--uv-ink)]">
                 {activeKey.publicKeyPem}
               </pre>
             </div>
 
-            <div className="flex flex-col justify-between rounded-[8px] border border-[#A7F3D0] bg-[var(--uv-emerald-tint)]/75 p-4 lg:col-span-5">
+            <div className="flex flex-col justify-between bg-[var(--uv-emerald-tint)]/75 p-5 lg:col-span-5">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -299,23 +300,29 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
           </div>
         </section>
 
-        {/* External Auditor Verification Card */}
-        <section className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Terminal className="h-4 w-4 text-[var(--uv-ink-soft)]" />
-              <div>
+        {/* External Auditor Verification Brick */}
+        <section className="grid grid-cols-1 gap-px bg-[var(--uv-border)] lg:grid-cols-12">
+          <div className="flex flex-col justify-between gap-4 bg-[var(--uv-card)] p-5 lg:col-span-5">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <Terminal className="h-4 w-4 text-[var(--uv-ink-soft)]" />
                 <h2 className="text-[0.9375rem] font-semibold text-[var(--uv-ink)]">
                   External Auditor Offline Verification
                 </h2>
-                <p className="text-[0.75rem] text-[var(--uv-muted)]">
-                  Verify any exported JSON receipt or certificate root digest without UnVector
-                  server access.
-                </p>
               </div>
+              <p className="mt-1.5 text-[0.8125rem] leading-relaxed text-[var(--uv-muted)]">
+                Verify any exported JSON receipt or certificate root digest completely offline
+                without UnVector server access.
+              </p>
+
+              <ul className="mt-4 space-y-1.5 text-[0.75rem] text-[var(--uv-ink-soft)]">
+                <li>1. Download a receipt JSON or certified PDF from any completed job.</li>
+                <li>2. Re-serialize the canonical metadata payload with Ed25519 public key PEM.</li>
+                <li>3. Run the verification script locally to prove zero tampering.</li>
+              </ul>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 pt-2">
               <div className="inline-flex rounded-[7px] border border-[var(--uv-border)] bg-[var(--uv-subtle)] p-0.5">
                 <button
                   type="button"
@@ -368,13 +375,17 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
             </div>
           </div>
 
-          <pre className="mt-3.5 overflow-x-auto rounded-[8px] border border-[var(--uv-border)] bg-[#0B0F17] p-4 font-mono text-[0.75rem] leading-relaxed text-[#E5E7EB]">
-            {snippetTab === "node" ? NODE_VERIFY_SNIPPET : OPENSSL_VERIFY_SNIPPET}
-          </pre>
+          <div className="bg-[var(--uv-subtle)] p-5 lg:col-span-7">
+            <TerminalBlock
+              title={snippetTab === "node" ? "verify-receipt.mjs" : "verify-receipt.sh"}
+            >
+              {snippetTab === "node" ? NODE_VERIFY_SNIPPET : OPENSSL_VERIFY_SNIPPET}
+            </TerminalBlock>
+          </div>
         </section>
 
-        {/* Key History Table */}
-        <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+        {/* Key History Brick */}
+        <section className="overflow-hidden bg-[var(--uv-card)]">
           <div className="border-b border-[var(--uv-border)] px-5 py-3.5">
             <h2 className="text-[0.9375rem] font-semibold text-[var(--uv-ink)]">
               Signing Key History
@@ -382,7 +393,7 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse text-left">
+            <table className="w-full min-w-[720px] border-collapse text-center">
               <thead>
                 <tr className="border-b border-[var(--uv-border)] bg-[var(--uv-subtle)] text-[0.6875rem] font-semibold uppercase tracking-[0.05em] text-[var(--uv-muted)]">
                   <th className="px-5 py-3">Version</th>
@@ -391,7 +402,7 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
                   <th className="px-4 py-3">Created</th>
                   <th className="px-4 py-3">Certificates Signed</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Public Key</th>
+                  <th className="w-[14%] px-4 py-3 text-center">Public Key</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -431,11 +442,11 @@ export function SigningKeysPage({ counts, onRefreshCounts }: PageProps) {
                           </span>
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-center">
                         <button
                           type="button"
                           onClick={() => handleCopy(item.version, item.publicKeyPem)}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-[6px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
+                          className="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-[6px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"
                         >
                           {copiedId === item.version ? (
                             <>

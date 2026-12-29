@@ -189,36 +189,91 @@ export interface ChainVerifyResponse {
   reason: string | null;
 }
 
+const CLIENT_CACHE_TTL_MS = 30_000;
+const clientGetCache = new Map<string, { data: unknown; expiresAt: number }>();
+const inflightGets = new Map<string, Promise<unknown>>();
+let cachedToken: string | null | undefined;
+
+if (supabase) {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    cachedToken = session?.access_token ?? null;
+    clientGetCache.clear();
+  });
+}
+
+async function getAccessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  if (cachedToken !== undefined) return cachedToken;
+  const { data } = await supabase.auth.getSession();
+  cachedToken = data.session?.access_token ?? null;
+  return cachedToken;
+}
+
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  let authHeader: Record<string, string> = {};
-  if (supabase) {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
-    if (token) {
-      authHeader = { Authorization: `Bearer ${token}` };
+  const method = (init?.method ?? "GET").toUpperCase();
+
+  if (method !== "GET") {
+    clientGetCache.clear();
+  } else {
+    const now = Date.now();
+    const hit = clientGetCache.get(path);
+    if (hit && hit.expiresAt > now) {
+      return hit.data as T;
+    }
+    const inflight = inflightGets.get(path);
+    if (inflight) {
+      return inflight as Promise<T>;
     }
   }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...authHeader,
-      ...(init?.headers ?? {}),
-    },
-  });
-  if (!res.ok) {
-    let msg = `HTTP ${res.status}`;
-    try {
-      const errBody = (await res.json()) as { message?: string; error?: string };
-      msg = errBody.message ?? errBody.error ?? msg;
-    } catch {
-      // ignore non-json error bodies
+  const exec = (async (): Promise<T> => {
+    const token = await getAccessToken();
+    const authHeader: Record<string, string> = token
+      ? { Authorization: `Bearer ${token}` }
+      : {};
+
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeader,
+        ...(init?.headers ?? {}),
+      },
+    });
+    if (res.status === 401) {
+      cachedToken = undefined;
     }
-    throw new Error(msg);
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errBody = (await res.json()) as { message?: string; error?: string };
+        msg = errBody.message ?? errBody.error ?? msg;
+      } catch {
+        // ignore non-json error bodies
+      }
+      throw new Error(msg);
+    }
+    if (res.status === 204) return undefined as T;
+    const json = (await res.json()) as T;
+    if (method === "GET") {
+      clientGetCache.set(path, {
+        data: json,
+        expiresAt: Date.now() + CLIENT_CACHE_TTL_MS,
+      });
+    }
+    return json;
+  })();
+
+  if (method === "GET") {
+    inflightGets.set(path, exec);
+    try {
+      return await exec;
+    } finally {
+      inflightGets.delete(path);
+    }
   }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+
+  return exec;
 }
 
 export const api = {
@@ -274,6 +329,24 @@ export const api = {
       traces: AgentTrace[];
     }>(`/api/jobs/${id}/receipt`),
   certificatePdfUrl: (id: string) => `${API_BASE}/api/jobs/${id}/certificate.pdf`,
+  downloadCertificatePdf: async (id: string) => {
+    const token = await getAccessToken();
+    const res = await fetch(`${API_BASE}/api/jobs/${id}/certificate.pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to download certificate PDF (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objectUrl;
+    a.download = `unvector-certificate-${id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(objectUrl);
+  },
   resetDemoData: () =>
     requestJson<{ ok: true; workspaceId: string; deletedJobs: number }>(
       "/api/jobs/reset-demo",
@@ -296,10 +369,14 @@ export const api = {
       body: JSON.stringify(body),
     }),
   testIntegration: (id: string) =>
-    requestJson<{ ok: boolean; latencyMs: number; detail?: string; message?: string }>(
-      `/api/integrations/${id}/test`,
-      { method: "POST" }
-    ),
+    requestJson<{
+      integration?: PublicIntegration;
+      probe?: { ok: boolean; latencyMs: number; detail?: string };
+      ok?: boolean;
+      latencyMs?: number;
+      detail?: string;
+      message?: string;
+    }>(`/api/integrations/${id}/test`, { method: "POST" }),
 
   listPolicies: (params?: { search?: string; action?: string }) => {
     const qs = new URLSearchParams();
@@ -341,6 +418,30 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name }),
     }),
+  revealDeveloperApiKey: async (id: string): Promise<{ rawKey: string }> => {
+    const token = await getAccessToken();
+    const res = await fetch(
+      `${API_BASE}/api/developers/api-keys/${encodeURIComponent(id)}/reveal`,
+      {
+        method: "GET",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }
+    );
+    if (res.status === 401) {
+      cachedToken = undefined;
+    }
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errBody = (await res.json()) as { message?: string; error?: string };
+        msg = errBody.message ?? errBody.error ?? msg;
+      } catch {
+        // ignore non-json error bodies
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as { rawKey: string };
+  },
   revokeDeveloperApiKey: (id: string) =>
     requestJson<void>(`/api/developers/api-keys/${id}`, { method: "DELETE" }),
   createDeveloperWebhook: (endpoint: string, events: string) =>

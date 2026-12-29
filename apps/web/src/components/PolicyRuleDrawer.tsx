@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Scale, ShieldCheck, X } from "lucide-react";
 import { api, type PolicyRuleRecord } from "../lib/api";
 import { SelectField } from "./SelectField";
+import { TerminalBlock } from "./TerminalBlock";
 
 export type PolicyDrawerMode =
   | { kind: "inspect"; rule: PolicyRuleRecord }
@@ -335,7 +336,7 @@ export function PolicyRuleDrawer({ mode, onClose, onSaved }: PolicyRuleDrawerPro
               <p className="mb-1.5 text-[0.75rem] font-semibold uppercase tracking-wide text-[var(--uv-muted)]">
                 Rule JSON Condition Payload
               </p>
-              <pre className="overflow-x-auto rounded-[8px] border border-[var(--uv-border)] bg-[#0B0F17] p-4 font-mono text-[0.75rem] leading-relaxed text-[#E5E7EB]">
+              <TerminalBlock title="policy-rule.json">
                 {JSON.stringify(
                   {
                     ruleId,
@@ -349,7 +350,7 @@ export function PolicyRuleDrawer({ mode, onClose, onSaved }: PolicyRuleDrawerPro
                   null,
                   2
                 )}
-              </pre>
+              </TerminalBlock>
             </div>
 
             {error && (
