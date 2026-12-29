@@ -158,33 +158,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    let lastHydratedKey: string | null = null;
+
     const syncUser = async (supaUser: User | null) => {
       if (!supaUser) {
+        lastHydratedKey = null;
         if (active) {
           setUser(null);
           setLoading(false);
         }
         return;
       }
+
       const meta = (supaUser.user_metadata ?? {}) as Record<string, unknown>;
       const inviteHint =
         typeof meta.invite_token === "string" ? meta.invite_token : undefined;
       const base = mapBaseSupabaseUser(supaUser);
+
+      // Unblock UI immediately instead of waiting on backend cold-starts
+      if (active) {
+        setUser((prev) => (prev?.id === base.id ? prev : base));
+        setLoading(false);
+      }
+
+      const dedupeKey = `${supaUser.id}:${inviteHint ?? ""}`;
+      if (lastHydratedKey === dedupeKey) return;
+      lastHydratedKey = dedupeKey;
+
       const hydrated = await hydrateWorkspaceMembership(base, inviteHint);
       if (active) {
         setUser(hydrated);
-        setLoading(false);
       }
     };
-
-    supabase.auth.getSession().then(({ data }) => {
-      void syncUser(data.session?.user ?? null);
-    });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       void syncUser(session?.user ?? null);
+    });
+
+    supabase.auth.getSession().then(({ data }) => {
+      void syncUser(data.session?.user ?? null);
     });
 
     return () => {
@@ -346,10 +360,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     localStorage.removeItem(DEMO_STORAGE_KEY);
     localStorage.removeItem(PENDING_INVITE_KEY);
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
     setUser(null);
+    if (supabase) {
+      void supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    }
   }, []);
 
   return (
