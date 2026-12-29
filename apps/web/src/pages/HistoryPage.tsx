@@ -151,10 +151,10 @@ export function HistoryPage({ counts }: PageProps) {
         </Link>
       }
     >
-      <div className="space-y-5">
-        {/* 4-Card KPI Strip */}
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-4">
+      <div className="divide-y divide-[var(--uv-border)] border-b border-[var(--uv-border)] bg-[var(--uv-card)]">
+        {/* 4-Card KPI Strip (compact brick grid) */}
+        <section className="grid grid-cols-1 gap-px bg-[var(--uv-border)] sm:grid-cols-2 xl:grid-cols-4">
+          <div className="bg-[var(--uv-card)] p-4">
             <p className="text-[0.75rem] font-medium text-[var(--uv-muted)]">
               Total Requests
             </p>
@@ -166,7 +166,7 @@ export function HistoryPage({ counts }: PageProps) {
             </p>
           </div>
 
-          <div className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-4">
+          <div className="bg-[var(--uv-card)] p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[0.75rem] font-medium text-[var(--uv-muted)]">
                 Verified Empty
@@ -187,10 +187,10 @@ export function HistoryPage({ counts }: PageProps) {
             type="button"
             onClick={toggleNeedsActionFilter}
             className={[
-              "rounded-[10px] border p-4 text-left transition-colors",
+              "p-4 text-left transition-colors",
               statusFilter === "NEEDS_ACTION"
-                ? "border-[var(--uv-amber)] bg-[var(--uv-amber-tint)]/55"
-                : "border-[var(--uv-border)] bg-[var(--uv-card)] hover:border-[var(--uv-border-strong)]",
+                ? "bg-[var(--uv-amber-tint)]/55"
+                : "bg-[var(--uv-card)] hover:bg-[var(--uv-subtle)]",
             ].join(" ")}
           >
             <div className="flex items-center justify-between gap-2">
@@ -209,7 +209,7 @@ export function HistoryPage({ counts }: PageProps) {
             </p>
           </button>
 
-          <div className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] p-4">
+          <div className="bg-[var(--uv-card)] p-4">
             <p className="text-[0.75rem] font-medium text-[var(--uv-muted)]">
               PII in Audit Logs
             </p>
@@ -223,7 +223,7 @@ export function HistoryPage({ counts }: PageProps) {
         </section>
 
         {/* All Erasure Requests Table Card */}
-        <section className="rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+        <section className="bg-[var(--uv-card)]">
           {/* Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--uv-border)] px-5 py-4">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -301,7 +301,7 @@ export function HistoryPage({ counts }: PageProps) {
                   <th className="px-4 py-3">Outcome</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Date</th>
-                  <th className="px-5 py-3 text-right">Actions</th>
+                  <th className="px-4 py-3 text-left">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -325,7 +325,11 @@ export function HistoryPage({ counts }: PageProps) {
                   filteredJobs.map((job: JobRecord) => {
                     const statusMeta = getJobStatusMeta(job.state);
                     const outcomeLabel =
-                      PROFILE_LABEL_BY_KEY.get(job.chaosProfile) ?? job.chaosProfile;
+                      job.state === "INGESTED" && job.discoveredCount === 0
+                        ? "Incomplete"
+                        : job.state === "QUARANTINED"
+                          ? "Quarantined"
+                          : PROFILE_LABEL_BY_KEY.get(job.chaosProfile) ?? job.chaosProfile;
                     const primaryActionLabel =
                       job.state === "QUARANTINED"
                         ? "Retry"
@@ -380,8 +384,8 @@ export function HistoryPage({ counts }: PageProps) {
                         <td className="px-4 py-3.5 font-mono text-[0.75rem] text-[var(--uv-muted)]">
                           {formatDateTime(job.createdAt)}
                         </td>
-                        <td className="px-5 py-3.5 text-right">
-                          <div className="inline-flex items-center justify-end gap-2">
+                        <td className="px-4 py-3.5">
+                          <div className="inline-flex items-center gap-2">
                             <Link
                               to={`/requests/${job.id}`}
                               className="inline-flex min-h-[34px] items-center rounded-[6px] border border-[var(--uv-border-strong)] bg-[var(--uv-card)] px-2.5 py-1 text-[0.75rem] font-medium text-[var(--uv-ink)] hover:bg-[var(--uv-subtle)]"

@@ -6,6 +6,7 @@ import {
   updateWorkspacePolicyRule,
 } from "../agents/policy.agent.js";
 import { DEFAULT_WORKSPACE_ID } from "../integrations/registry.js";
+import { cacheGetOrSet, cacheInvalidate } from "../lib/cache.js";
 
 const CreatePolicyRuleSchema = z.object({
   ruleId: z.string().min(2).max(40).optional(),
@@ -30,7 +31,11 @@ policiesRouter.get(
           ? req.query.workspaceId
           : DEFAULT_WORKSPACE_ID;
 
-      const allRules = await listWorkspacePolicyRules(workspaceId);
+      const allRules = await cacheGetOrSet(
+        `policies:all:${workspaceId}`,
+        60,
+        () => listWorkspacePolicyRules(workspaceId)
+      );
       const search =
         typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
       const actionFilter =
@@ -83,6 +88,7 @@ policiesRouter.post(
           : DEFAULT_WORKSPACE_ID;
       const parsed = CreatePolicyRuleSchema.parse(req.body);
       const created = await createWorkspacePolicyRule(parsed, workspaceId);
+      await cacheInvalidate(`policies:all:${workspaceId}`);
       res.status(201).json({ rule: created });
     } catch (err) {
       next(err);
@@ -105,6 +111,7 @@ policiesRouter.patch(
         res.status(404).json({ error: "POLICY_RULE_NOT_FOUND" });
         return;
       }
+      await cacheInvalidate(`policies:all:${workspaceId}`);
       res.json({ rule: updated });
     } catch (err) {
       next(err);

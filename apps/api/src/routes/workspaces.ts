@@ -8,6 +8,10 @@ import {
 import { Router, type Request, type Response } from "express";
 import type { WorkspaceStore } from "../engine/workspace-store.js";
 import {
+  cacheGetOrSet,
+  cacheInvalidatePrefix,
+} from "../lib/cache.js";
+import {
   requireConsoleAuth,
   type ConsoleAuthedRequest,
 } from "../lib/console-auth.js";
@@ -61,30 +65,38 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   // Authenticated workspace endpoints
   router.get("/me", requireConsoleAuth, async (req: Request, res: Response) => {
     const actor = resolveActor(req);
-    const membership = await store.findWorkspaceForUser(
-      actor.userId,
-      actor.email,
-      actor.fullName
+    const payload = await cacheGetOrSet(
+      `workspace:me:${actor.userId}`,
+      30,
+      async () => {
+        const membership = await store.findWorkspaceForUser(
+          actor.userId,
+          actor.email,
+          actor.fullName
+        );
+        if (!membership) return null;
+        const [members, invites] = await Promise.all([
+          store.listMembers(membership.workspace.id),
+          canManageWorkspace(membership.member.role)
+            ? store.listInvites(membership.workspace.id)
+            : Promise.resolve([]),
+        ]);
+        return {
+          workspace: membership.workspace,
+          member: membership.member,
+          members,
+          invites,
+        };
+      }
     );
-    if (!membership) {
+    if (!payload) {
       res.status(404).json({
         error: "NO_WORKSPACE",
         message: "No workspace found for this account.",
       });
       return;
     }
-    const [members, invites] = await Promise.all([
-      store.listMembers(membership.workspace.id),
-      canManageWorkspace(membership.member.role)
-        ? store.listInvites(membership.workspace.id)
-        : Promise.resolve([]),
-    ]);
-    res.json({
-      workspace: membership.workspace,
-      member: membership.member,
-      members,
-      invites,
-    });
+    res.json(payload);
   });
 
   router.post(
@@ -107,6 +119,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
             ? store.listInvites(result.workspace.id)
             : Promise.resolve([]),
         ]);
+        await cacheInvalidatePrefix("workspace:me:");
         res.status(201).json({
           workspace: result.workspace,
           member: result.member,
@@ -147,6 +160,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
         membership.workspace.id,
         patch
       );
+      await cacheInvalidatePrefix("workspace:me:");
       res.json({ workspace: updated });
     }
   );
@@ -179,6 +193,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
         role: body.role,
         invitedByEmail: membership.member.email,
       });
+      await cacheInvalidatePrefix("workspace:me:");
       res.status(201).json({
         invite,
         invitePath: `/signup?invite=${invite.token}`,
@@ -212,6 +227,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
         res.status(404).json({ error: "INVITE_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("workspace:me:");
       res.status(204).send();
     }
   );
@@ -244,6 +260,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
         res.status(404).json({ error: "MEMBER_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("workspace:me:");
       res.json({ member: updated });
     }
   );
@@ -284,6 +301,7 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
         res.status(404).json({ error: "MEMBER_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("workspace:me:");
       res.status(204).send();
     }
   );

@@ -6,6 +6,11 @@ import { verifyTraceChain } from "../crypto/hash-chain.js";
 import type { LedgerStore } from "../engine/ledger-store.js";
 import type { ErasureOrchestrator } from "../engine/orchestrator.js";
 import { DEFAULT_WORKSPACE_ID } from "../integrations/registry.js";
+import {
+  cacheGetOrSet,
+  cacheInvalidate,
+  cacheInvalidatePrefix,
+} from "../lib/cache.js";
 import { renderCertificatePdf } from "../pdf/certificate.js";
 
 const ApproveSchema = z.object({
@@ -35,7 +40,11 @@ export function createJobsRouter(
         typeof req.query.workspaceId === "string"
           ? req.query.workspaceId
           : DEFAULT_WORKSPACE_ID;
-      const jobs = await ledger.listJobs(workspaceId);
+      const jobs = await cacheGetOrSet(
+        `jobs:list:${workspaceId}`,
+        30,
+        () => ledger.listJobs(workspaceId)
+      );
       const summary = {
         total: jobs.length,
         certified: jobs.filter((j) => j.state === "CERTIFIED").length,
@@ -44,6 +53,7 @@ export function createJobsRouter(
       };
       res.json({ jobs, summary });
     } catch (err) {
+      await cacheInvalidatePrefix("jobs:list:");
       next(err);
     }
   });
@@ -69,6 +79,8 @@ export function createJobsRouter(
             ? req.query.workspaceId
             : DEFAULT_WORKSPACE_ID;
         const result = await orchestrator.resetWorkspaceDemoData(workspaceId);
+        await cacheInvalidatePrefix("jobs:list:");
+        await cacheInvalidatePrefix("jobs:snap:");
         res.json(result);
       } catch (err) {
         next(err);
@@ -80,8 +92,10 @@ export function createJobsRouter(
     try {
       const parsed = DsarRequestSchema.parse(req.body);
       const snapshot = await orchestrator.startJob(parsed);
+      await cacheInvalidatePrefix("jobs:list:");
       res.status(201).json(snapshot);
     } catch (err) {
+      await cacheInvalidatePrefix("jobs:list:");
       next(err);
     }
   });
@@ -91,8 +105,13 @@ export function createJobsRouter(
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = z.string().uuid().parse(req.params.id);
-        const snapshot = await ledger.getJobSnapshot(id);
+        const snapshot = await cacheGetOrSet(
+          `jobs:snap:${id}`,
+          30,
+          () => ledger.getJobSnapshot(id)
+        );
         if (!snapshot) {
+          await cacheInvalidate(`jobs:snap:${id}`);
           res.status(404).json({ error: "JOB_NOT_FOUND" });
           return;
         }
@@ -115,6 +134,8 @@ export function createJobsRouter(
           approveNodeIds: body.approveNodeIds,
           overrideHolds: body.overrideHolds,
         });
+        await cacheInvalidatePrefix("jobs:list:");
+        await cacheInvalidate(`jobs:snap:${id}`);
         res.json(snapshot);
       } catch (err) {
         next(err);
@@ -135,6 +156,8 @@ export function createJobsRouter(
           resolutionNote: body.resolutionNote,
           overrideChaos: body.overrideChaos,
         });
+        await cacheInvalidatePrefix("jobs:list:");
+        await cacheInvalidate(`jobs:snap:${id}`);
         res.json(snapshot);
       } catch (err) {
         next(err);
@@ -147,8 +170,13 @@ export function createJobsRouter(
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = z.string().uuid().parse(req.params.id);
-        const snapshot = await ledger.getJobSnapshot(id);
+        const snapshot = await cacheGetOrSet(
+          `jobs:snap:${id}`,
+          30,
+          () => ledger.getJobSnapshot(id)
+        );
         if (!snapshot) {
+          await cacheInvalidate(`jobs:snap:${id}`);
           res.status(404).json({ error: "JOB_NOT_FOUND" });
           return;
         }
@@ -177,8 +205,13 @@ export function createJobsRouter(
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = z.string().uuid().parse(req.params.id);
-        const snapshot = await ledger.getJobSnapshot(id);
+        const snapshot = await cacheGetOrSet(
+          `jobs:snap:${id}`,
+          30,
+          () => ledger.getJobSnapshot(id)
+        );
         if (!snapshot) {
+          await cacheInvalidate(`jobs:snap:${id}`);
           res.status(404).json({ error: "JOB_NOT_FOUND" });
           return;
         }
@@ -211,8 +244,13 @@ export function createJobsRouter(
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const id = z.string().uuid().parse(req.params.id);
-        const snapshot = await ledger.getJobSnapshot(id);
+        const snapshot = await cacheGetOrSet(
+          `jobs:snap:${id}`,
+          30,
+          () => ledger.getJobSnapshot(id)
+        );
         if (!snapshot) {
+          await cacheInvalidate(`jobs:snap:${id}`);
           res.status(404).json({ error: "JOB_NOT_FOUND" });
           return;
         }

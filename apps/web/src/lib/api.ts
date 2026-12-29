@@ -296,7 +296,7 @@ export const api = {
       body: JSON.stringify(body),
     }),
   testIntegration: (id: string) =>
-    requestJson<{ ok: boolean; latencyMs: number; message?: string }>(
+    requestJson<{ ok: boolean; latencyMs: number; detail?: string; message?: string }>(
       `/api/integrations/${id}/test`,
       { method: "POST" }
     ),

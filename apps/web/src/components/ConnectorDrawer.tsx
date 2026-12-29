@@ -68,6 +68,7 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     latencyMs: number;
+    detail?: string;
     message?: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -325,8 +326,8 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
                 {testResult.ok
-                  ? `Health check passed in ${testResult.latencyMs}ms`
-                  : testResult.message ?? "Health check reported an issue"}
+                  ? `Health check passed in ${testResult.latencyMs}ms${testResult.detail ? ` — ${testResult.detail}` : ""}`
+                  : testResult.detail ?? testResult.message ?? "Health check reported an issue"}
               </span>
             </div>
           )}

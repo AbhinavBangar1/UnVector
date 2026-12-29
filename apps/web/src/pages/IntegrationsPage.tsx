@@ -233,7 +233,7 @@ export function IntegrationsPage({ counts }: PageProps) {
         </button>
       }
     >
-      <div className="mx-auto max-w-[860px] space-y-4">
+      <div className="mx-auto max-w-[860px] space-y-4 px-4 py-6 sm:px-7">
         {error && (
           <div className="rounded-[8px] border border-[#FCD34D] bg-[var(--uv-amber-tint)] px-4 py-2.5 text-[0.8125rem] text-[#92400E]">
             {error}

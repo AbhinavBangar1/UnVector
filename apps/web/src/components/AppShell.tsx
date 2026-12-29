@@ -326,7 +326,7 @@ export function AppShell({
         {fullBleed ? (
           <main className="flex flex-1 flex-col">{children}</main>
         ) : (
-          <main className="mx-auto w-full max-w-[1220px] flex-1 px-4 py-6 sm:px-7">
+          <main className="w-full flex-1 p-0">
             {children}
           </main>
         )}

@@ -2,6 +2,10 @@ import { IntegrationInputSchema } from "@unvector/shared";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import {
+  cacheGetOrSet,
+  cacheInvalidatePrefix,
+} from "../lib/cache.js";
+import {
   createIntegration,
   DEFAULT_WORKSPACE_ID,
   deleteIntegration,
@@ -24,7 +28,11 @@ integrationsRouter.get(
         typeof req.query.workspaceId === "string"
           ? req.query.workspaceId
           : DEFAULT_WORKSPACE_ID;
-      const items = await listIntegrations(workspaceId);
+      const items = await cacheGetOrSet(
+        `integrations:list:${workspaceId}`,
+        60,
+        () => listIntegrations(workspaceId)
+      );
       res.json({ integrations: items });
     } catch (err) {
       next(err);
@@ -42,6 +50,7 @@ integrationsRouter.post(
           ? req.query.workspaceId
           : DEFAULT_WORKSPACE_ID;
       const created = await createIntegration(parsed, workspaceId);
+      await cacheInvalidatePrefix("integrations:list:");
       res.status(201).json({ integration: created });
     } catch (err) {
       next(err);
@@ -60,6 +69,7 @@ integrationsRouter.patch(
         res.status(404).json({ error: "INTEGRATION_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("integrations:list:");
       res.json({ integration: updated });
     } catch (err) {
       next(err);
@@ -77,6 +87,7 @@ integrationsRouter.delete(
         res.status(404).json({ error: "INTEGRATION_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("integrations:list:");
       res.status(204).send();
     } catch (err) {
       next(err);
@@ -94,6 +105,7 @@ integrationsRouter.post(
         res.status(404).json({ error: "INTEGRATION_NOT_FOUND" });
         return;
       }
+      await cacheInvalidatePrefix("integrations:list:");
       res.json(result);
     } catch (err) {
       next(err);

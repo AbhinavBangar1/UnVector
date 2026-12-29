@@ -181,9 +181,9 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
         </button>
       }
     >
-      <div className="space-y-4">
+      <div className="divide-y divide-[var(--uv-border)] border-b border-[var(--uv-border)] bg-[var(--uv-card)]">
         {/* Summary Filter Pills + Search */}
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)] px-5 py-3.5">
+        <section className="flex flex-wrap items-center justify-between gap-3 bg-[var(--uv-card)] px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-2">
             {filterButtons.map((btn) => {
               const active = filter === btn.key;
@@ -233,7 +233,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
         )}
 
         {/* Policy Rules Registry Table */}
-        <section className="overflow-hidden rounded-[10px] border border-[var(--uv-border)] bg-[var(--uv-card)]">
+        <section className="overflow-hidden bg-[var(--uv-card)]">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left">
               <thead>
@@ -243,7 +243,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                   <th className="px-4 py-3">Action</th>
                   <th className="px-4 py-3">Legal Basis</th>
                   <th className="px-4 py-3">HITL Required</th>
-                  <th className="px-5 py-3 text-right">Status</th>
+                  <th className="px-4 py-3 text-left">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--uv-border)] text-[0.8125rem]">
@@ -305,7 +305,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                             </span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="px-4 py-3.5 text-left">
                           <button
                             type="button"
                             role="switch"
@@ -313,7 +313,7 @@ export function PoliciesPage({ counts, onRefreshCounts }: PageProps) {
                             aria-label={`Toggle ${rule.ruleId}`}
                             disabled={togglingRuleId === rule.ruleId}
                             onClick={(e) => handleToggleRule(e, rule)}
-                            className="inline-flex min-h-[40px] min-w-[44px] items-center justify-end disabled:opacity-50"
+                            className="inline-flex min-h-[40px] min-w-[44px] items-center justify-start disabled:opacity-50"
                           >
                             <span
                               className={[
