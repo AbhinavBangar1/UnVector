@@ -67,18 +67,18 @@ export function AppShell({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[var(--uv-card)]">
       {/* Brand Lockup */}
-      <div className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--uv-border)] px-4">
+      <div className="relative flex h-16 shrink-0 items-center justify-center border-b border-[var(--uv-border)] px-4">
         <Link
           to="/"
-          className="inline-flex items-center rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-4"
+          className="inline-flex items-center justify-center rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-4"
           aria-label="UnVector Home"
         >
-          <UnVectorLogo size={22} />
+          <UnVectorLogo size={28} wordmarkClassName="text-[1.75rem]" />
         </Link>
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-[var(--uv-muted)] hover:bg-[var(--uv-subtle)] hover:text-[var(--uv-ink)] lg:hidden"
+          className="absolute right-2 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[6px] text-[var(--uv-muted)] hover:bg-[var(--uv-subtle)] hover:text-[var(--uv-ink)] lg:hidden"
           aria-label="Close navigation menu"
         >
           <X className="h-4 w-4" />

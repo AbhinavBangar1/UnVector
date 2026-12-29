@@ -15,6 +15,27 @@ interface ConnectorDrawerProps {
   onSaved: () => Promise<void>;
 }
 
+const CONNECTOR_HINTS: Record<ConnectorType, string> = {
+  POSTGRES:
+    "Supabase: Connect → Session pooler (IPv4) URI. Direct db.*.supabase.co (IPv6) will fail on Render.",
+  SUPABASE_STORAGE:
+    "Supabase: Project Settings → API → copy Project URL and Service Role Key.",
+  UPSTASH_VECTOR:
+    "Upstash Console → Vector → Connect → copy REST URL and full-access REST Token.",
+  HUBSPOT_CRM:
+    "HubSpot → Settings → Integrations → Private Apps / Service Keys (scopes: crm.objects.contacts.read & write).",
+  STRIPE:
+    "Stripe Dashboard → Developers → API keys → Secret or Restricted key with Customers read/write.",
+  POSTHOG:
+    "PostHog → Settings → Personal API Keys (phx_..., not phc_ ingest key) + numeric Project ID.",
+  R2_LOGS:
+    "Cloudflare → R2 → Manage R2 API Tokens (Object Read & Write) + Account R2 S3 endpoint.",
+  AWS_S3:
+    "AWS IAM credentials with s3:ListBucket, s3:GetObject, s3:PutObject, and s3:DeleteObject.",
+  CUSTOM_WEBHOOK:
+    "Optional Bearer token sent in the Authorization header to your erasure webhook.",
+};
+
 const CONNECTOR_TYPE_OPTIONS: Array<{ value: ConnectorType; label: string }> = [
   { value: "POSTGRES", label: "Supabase / PostgreSQL" },
   { value: "SUPABASE_STORAGE", label: "Supabase Storage Bucket" },
@@ -246,7 +267,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
         {/* Form Body */}
         <form
           id="connector-form"
-          autoComplete="off"
           onSubmit={handleSubmit}
           className="flex-1 space-y-5 overflow-y-auto px-6 py-5"
         >
@@ -338,7 +358,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
             <input
               id="conn-name"
               type="text"
-              autoComplete="off"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Production Supabase"
@@ -367,7 +386,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               <input
                 id="conn-endpoint"
                 type="text"
-                autoComplete="off"
                 value={endpoint}
                 onChange={(e) => setEndpoint(e.target.value)}
                 placeholder={
@@ -400,7 +418,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
                 <input
                   id="conn-bucket"
                   type="text"
-                  autoComplete="off"
                   value={bucket}
                   onChange={(e) => setBucket(e.target.value)}
                   placeholder={
@@ -423,7 +440,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
                   <input
                     id="conn-region"
                     type="text"
-                    autoComplete="off"
                     value={region}
                     onChange={(e) => setRegion(e.target.value)}
                     placeholder={connectorType === "R2_LOGS" ? "auto" : "us-east-1"}
@@ -445,7 +461,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
               <input
                 id="conn-project-id"
                 type="text"
-                autoComplete="off"
                 value={projectId}
                 onChange={(e) => setProjectId(e.target.value)}
                 placeholder="@current or numeric project ID"
@@ -472,7 +487,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
                 <input
                   id="conn-lookup"
                   type="text"
-                  autoComplete="off"
                   value={lookupKey}
                   onChange={(e) => setLookupKey(e.target.value)}
                   placeholder="email or user_id"
@@ -509,16 +523,18 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
             <p className="mt-1 text-[0.75rem] text-[var(--uv-muted)]">
               {current?.credentialKeys.length
                 ? `Stored keys: ${current.credentialKeys.join(", ")} (never returned in plaintext).`
-                : connectorType === "POSTGRES"
-                  ? "Paste your PostgreSQL connection string (stored encrypted at rest)."
-                  : "Credentials are encrypted at rest before saving."}
+                : CONNECTOR_HINTS[connectorType]}
             </p>
+            {current?.credentialKeys.length ? (
+              <p className="mt-1 text-[0.72rem] text-[var(--uv-muted)]">
+                {CONNECTOR_HINTS[connectorType]}
+              </p>
+            ) : null}
 
             {isS3Family ? (
               <div className="mt-2.5 space-y-2.5">
                 <input
                   type="text"
-                  autoComplete="off"
                   value={accessKeyId}
                   onChange={(e) => setAccessKeyId(e.target.value)}
                   placeholder={isEdit ? "Access Key ID (leave blank to keep)" : "Access Key ID"}
@@ -527,7 +543,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
                 />
                 <input
                   type="password"
-                  autoComplete="new-password"
                   value={secretAccessKey}
                   onChange={(e) => setSecretAccessKey(e.target.value)}
                   placeholder={
@@ -540,7 +555,6 @@ export function ConnectorDrawer({ mode, onClose, onSaved }: ConnectorDrawerProps
             ) : (
               <input
                 type="password"
-                autoComplete="new-password"
                 value={apiToken}
                 onChange={(e) => setApiToken(e.target.value)}
                 placeholder={
