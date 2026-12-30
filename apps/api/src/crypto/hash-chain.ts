@@ -62,6 +62,59 @@ export function buildTraceEntry(
 }
 
 /**
+ * Produces an ISO-8601 timestamp guaranteed to be strictly greater than `prevIso`
+ * by at least 1ms so batched wave traces never tie on SQL `ORDER BY created_at ASC`.
+ */
+export function nextMonotonicIso(prevIso?: string): string {
+  const now = Date.now();
+  const prevMs = prevIso ? Date.parse(prevIso) : Number.NaN;
+  const nextMs = Number.isFinite(prevMs) && prevMs >= now ? prevMs + 1 : now;
+  return new Date(nextMs).toISOString();
+}
+
+/**
+ * Reconstructs hash-chain order when SQL rows share identical timestamps
+ * (ties in `ORDER BY created_at ASC`). Unlinked/tampered tail rows keep their original order
+ * so `verifyTraceChain` still detects genuine breaks or hash tampering.
+ */
+export function orderTracesByChain(traces: AgentTrace[]): AgentTrace[] {
+  if (traces.length <= 1) return [...traces];
+
+  const byPrev = new Map<string, AgentTrace[]>();
+  for (const trace of traces) {
+    const bucket = byPrev.get(trace.prevTraceHash);
+    if (bucket) {
+      bucket.push(trace);
+    } else {
+      byPrev.set(trace.prevTraceHash, [trace]);
+    }
+  }
+
+  const ordered: AgentTrace[] = [];
+  const visited = new Set<string>();
+  let expectedPrev = GENESIS_HASH;
+
+  while (ordered.length < traces.length) {
+    const bucket = byPrev.get(expectedPrev);
+    const next = bucket?.find((t) => !visited.has(t.id));
+    if (!next) break;
+    visited.add(next.id);
+    ordered.push(next);
+    expectedPrev = next.traceHash;
+  }
+
+  if (ordered.length < traces.length) {
+    for (const trace of traces) {
+      if (!visited.has(trace.id)) {
+        ordered.push(trace);
+      }
+    }
+  }
+
+  return ordered;
+}
+
+/**
  * Computes a binary SHA-256 Merkle root over an ordered list of trace hashes.
  */
 export function computeMerkleRoot(hashes: string[]): string {

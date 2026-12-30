@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS integrations (
   connector_type TEXT NOT NULL CHECK (
     connector_type IN (
       'POSTGRES', 'UPSTASH_VECTOR', 'HUBSPOT_CRM', 'R2_LOGS',
-      'STRIPE', 'POSTHOG', 'AWS_S3', 'CUSTOM_WEBHOOK'
+      'STRIPE', 'POSTHOG', 'AWS_S3', 'SUPABASE_STORAGE', 'CUSTOM_WEBHOOK'
     )
   ),
   endpoint TEXT,
@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS target_nodes (
   store_type TEXT NOT NULL CHECK (
     store_type IN (
       'POSTGRES', 'UPSTASH_VECTOR', 'HUBSPOT_CRM', 'R2_LOGS',
-      'STRIPE', 'POSTHOG', 'AWS_S3', 'CUSTOM_WEBHOOK'
+      'STRIPE', 'POSTHOG', 'AWS_S3', 'SUPABASE_STORAGE', 'CUSTOM_WEBHOOK'
     )
   ),
   entity_name TEXT NOT NULL,

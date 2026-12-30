@@ -339,8 +339,9 @@ export class ErasureOrchestrator {
       snapshot.job.workspaceId
     );
     const integrationsById = new Map(integrations.map((i) => [i.id, i]));
+    const lastTrace = snapshot.traces[snapshot.traces.length - 1];
     const lastTraceHash =
-      snapshot.traces[snapshot.traces.length - 1]?.traceHash ??
+      lastTrace?.traceHash ??
       "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
     // Re-run mutation for just this remediated node using a clean retry idempotency suffix
@@ -356,6 +357,7 @@ export class ErasureOrchestrator {
       integrationsById,
       handles,
       prevTraceHash: lastTraceHash,
+      prevTraceCreatedAt: lastTrace?.createdAt,
       chaosProfile: params.overrideChaos ? "NONE" : snapshot.job.chaosProfile,
       idempotencyStore: this.idempotencyStore,
       circuitBreaker: this.circuitBreaker,
@@ -416,8 +418,9 @@ export class ErasureOrchestrator {
   ): Promise<JobSnapshot> {
     const snap = (await this.ledger.getJobSnapshot(jobId))!;
     const integrationsById = new Map(integrations.map((i) => [i.id, i]));
+    const lastTrace = snap.traces[snap.traces.length - 1];
     const lastTraceHash =
-      snap.traces[snap.traces.length - 1]?.traceHash ??
+      lastTrace?.traceHash ??
       "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
     assertValidTransition(snap.job.state, "EXECUTING");
@@ -429,6 +432,7 @@ export class ErasureOrchestrator {
       integrationsById,
       handles,
       prevTraceHash: lastTraceHash,
+      prevTraceCreatedAt: lastTrace?.createdAt,
       chaosProfile: snap.job.chaosProfile,
       idempotencyStore: this.idempotencyStore,
       circuitBreaker: this.circuitBreaker,

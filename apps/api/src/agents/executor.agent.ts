@@ -10,7 +10,7 @@ import type {
   MutationResult,
   SubjectHandles,
 } from "../connectors/types.js";
-import { buildTraceEntry } from "../crypto/hash-chain.js";
+import { buildTraceEntry, nextMonotonicIso } from "../crypto/hash-chain.js";
 import { sha256Hex } from "../crypto/subject-hasher.js";
 import type { DecryptedIntegration } from "../integrations/registry.js";
 import { redactPiiText } from "../lib/logger.js";
@@ -59,6 +59,7 @@ export async function runExecutorSwarmAgent(params: {
   integrationsById: Map<string, DecryptedIntegration>;
   handles: SubjectHandles;
   prevTraceHash: string;
+  prevTraceCreatedAt?: string;
   chaosProfile?: ChaosProfile;
   idempotencyStore?: IdempotencyStore;
   circuitBreaker?: CircuitBreaker;
@@ -82,6 +83,7 @@ export async function runExecutorSwarmAgent(params: {
   }> = [];
 
   let lastTraceHash = params.prevTraceHash;
+  let lastCreatedAt: string | undefined = params.prevTraceCreatedAt;
   const processed = new Set<string>();
 
   while (processed.size < nodeMap.size) {
@@ -271,6 +273,8 @@ export async function runExecutorSwarmAgent(params: {
       processed.add(res.node.id);
       if (res.failure) failures.push(res.failure);
 
+      const createdAt = nextMonotonicIso(lastCreatedAt);
+      lastCreatedAt = createdAt;
       const trace = buildTraceEntry({
         prevTraceHash: lastTraceHash,
         jobId: params.jobId,
@@ -285,6 +289,7 @@ export async function runExecutorSwarmAgent(params: {
         }),
         outputHash: sha256Hex(res.outputPayload),
         latencyMs: res.node.latencyMs,
+        createdAt,
       });
       traces.push(trace);
       lastTraceHash = trace.traceHash;

@@ -10,6 +10,7 @@ import type {
   QuarantineItem,
   SignedReceipt,
 } from "@unvector/shared";
+import { orderTracesByChain } from "../crypto/hash-chain.js";
 import { getPool, withTransaction } from "../db/pool.js";
 
 export interface JobRecord {
@@ -559,21 +560,23 @@ export class PostgresLedgerStore implements LedgerStore {
         approvedByHash: n.approved_by_hash,
         latencyMs: n.latency_ms,
       })),
-      traces: traceRes.rows.map((t) => ({
-        id: t.id,
-        jobId: t.job_id,
-        nodeId: t.node_id,
-        agentRole: t.agent_role,
-        toolScope: t.tool_scope,
-        attemptId: t.attempt_id,
-        summary: t.summary,
-        inputHash: t.input_hash,
-        outputHash: t.output_hash,
-        latencyMs: t.latency_ms,
-        prevTraceHash: t.prev_trace_hash,
-        traceHash: t.trace_hash,
-        createdAt: new Date(t.created_at).toISOString(),
-      })),
+      traces: orderTracesByChain(
+        traceRes.rows.map((t) => ({
+          id: t.id,
+          jobId: t.job_id,
+          nodeId: t.node_id,
+          agentRole: t.agent_role,
+          toolScope: t.tool_scope,
+          attemptId: t.attempt_id,
+          summary: t.summary,
+          inputHash: t.input_hash,
+          outputHash: t.output_hash,
+          latencyMs: t.latency_ms,
+          prevTraceHash: t.prev_trace_hash,
+          traceHash: t.trace_hash,
+          createdAt: new Date(t.created_at).toISOString(),
+        }))
+      ),
       quarantineItems: quarRes.rows.map((q) => ({
         id: q.id,
         jobId: q.job_id,

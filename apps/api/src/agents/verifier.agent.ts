@@ -12,6 +12,7 @@ import type { ReadOnlyAdapter, SubjectHandles } from "../connectors/types.js";
 import {
   buildTraceEntry,
   computeMerkleRoot,
+  nextMonotonicIso,
   verifyTraceChain,
 } from "../crypto/hash-chain.js";
 import { signReceiptPayload } from "../crypto/receipt-signer.js";
@@ -64,6 +65,10 @@ export async function runAdversarialVerifierAgent(params: {
     params.priorTraces.length > 0
       ? params.priorTraces[params.priorTraces.length - 1].traceHash
       : "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+  let lastCreatedAt =
+    params.priorTraces.length > 0
+      ? params.priorTraces[params.priorTraces.length - 1].createdAt
+      : undefined;
 
   const failureMap = new Map(
     (params.executionFailures ?? []).map((f) => [f.nodeId, f])
@@ -158,6 +163,8 @@ export async function runAdversarialVerifierAgent(params: {
       });
     }
 
+    const createdAt = nextMonotonicIso(lastCreatedAt);
+    lastCreatedAt = createdAt;
     const trace = buildTraceEntry({
       prevTraceHash: lastTraceHash,
       jobId: params.jobId,
@@ -177,6 +184,7 @@ export async function runAdversarialVerifierAgent(params: {
         similarityScore: verification.similarityScore ?? null,
       }),
       latencyMs: Date.now() - start,
+      createdAt,
     });
     newTraces.push(trace);
     lastTraceHash = trace.traceHash;
